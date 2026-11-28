@@ -14,6 +14,13 @@ on-screen prompt readout reframed as editing vocabulary, the accent colour set t
 The song (`assets/one-prompt.mp3`), lyrics, and shot structure are unchanged from the upstream
 source. See [CREDITS.md](CREDITS.md) for all attributions and licenses.
 
+## Finished film
+
+[Download the 90.9-second stage-two render](https://github.com/AyeSt0/wanju-examples/releases/download/cut-one-prompt-stage2/wanju-cut-preview-stage2.mp4)
+from the [GitHub Release](https://github.com/AyeSt0/wanju-examples/releases/tag/cut-one-prompt-stage2).
+The WanJu Cut Gallery reads the preview URL from the remote `cut/index.json`; update that index to
+change the video shown without changing the app.
+
 ## Run it
 
 Serve the folder from any static HTTP server and open `film.html`, or open any section page on its

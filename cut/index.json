@@ -9,6 +9,7 @@
       "title": "One Prompt",
       "description": "A 90-second lyric music video rendered in code, adapted with WanJu Cut editing vocabulary and brand identity.",
       "poster": "look.jpg",
+      "video": "https://github.com/AyeSt0/wanju-examples/releases/download/cut-one-prompt-stage2/wanju-cut-preview-stage2.mp4",
       "duration": "1:31"
     }
   ]
