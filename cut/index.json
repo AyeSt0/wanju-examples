@@ -1,0 +1,15 @@
+{
+  "examples": [
+    {
+      "name": "cut-one-prompt",
+      "owner": "AyeSt0",
+      "repo": "https://github.com/AyeSt0/wanju-examples",
+      "path": "cut/one-prompt",
+      "commit": "6c2ff54acfb6f2e066eeab8203f0c7ff89f20478",
+      "title": "One Prompt",
+      "description": "A 90-second lyric music video rendered in code, adapted with WanJu Cut editing vocabulary and brand identity.",
+      "poster": "look.jpg",
+      "duration": "1:31"
+    }
+  ]
+}
