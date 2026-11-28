@@ -19,7 +19,9 @@ source. See [CREDITS.md](CREDITS.md) for all attributions and licenses.
 [Download the 90.9-second stage-two render](https://github.com/AyeSt0/wanju-examples/releases/download/cut-one-prompt-stage2/wanju-cut-preview-stage2.mp4)
 from the [GitHub Release](https://github.com/AyeSt0/wanju-examples/releases/tag/cut-one-prompt-stage2).
 The WanJu Cut Gallery reads the preview URL from the remote `cut/index.json`; update that index to
-change the video shown without changing the app.
+change the video shown without changing the app. Configure Studio's server-side
+`OPENFILM_EXAMPLES_INDEX` to `https://raw.githubusercontent.com/AyeSt0/wanju-examples/main/cut/index.json`
+once; the example and its preview URL then remain remote data.
 
 ## Run it
 
