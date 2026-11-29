@@ -1,23 +1,25 @@
 # One Prompt — WanJu Cut example
 
-![Contact sheet](look.jpg)
+![One Prompt cover](look-stage3.jpg)
 
 A 90-second lyric music video where every frame is code: typography, 3D, light, particles and the
-cut on the beat, drawn in the browser by WebGL and Canvas 2D. Nothing is pre-rendered; the only
-media file is the song.
+cut on the beat, drawn in the browser by WebGL and Canvas 2D. The film plays from the source
+pages; the song and the frame atlas are bundled assets.
 
 This is a derivative example for **WanJu Cut / 玩剧剪辑台**. It is based on the upstream
 `openfilm/examples` One Prompt film (commit `7cd73bbfef6c690307ba316cc0dd62264f785138`), with the
-on-screen prompt readout reframed as editing vocabulary, the accent colour set to WanJu Cut's
-`#FF4A6E`, and the end-card replaced with the official WanJu Cut mark.
+on-screen prompt readout reframed as editing vocabulary. WanJu Cut's `#FF4A6E` leads the live
+graphics and glow; the slashed typing caret becomes the timeline playhead and closes into the
+official light-on-dark WanJu Cut mark.
 
 The song (`assets/one-prompt.mp3`), lyrics, and shot structure are unchanged from the upstream
 source. See [CREDITS.md](CREDITS.md) for all attributions and licenses.
 
 ## Finished film
 
-[Download the 90.9-second stage-two render](https://github.com/AyeSt0/wanju-examples/releases/download/cut-one-prompt-stage2/wanju-cut-preview-stage2.mp4)
-from the [GitHub Release](https://github.com/AyeSt0/wanju-examples/releases/tag/cut-one-prompt-stage2).
+[Download the 90.9-second stage-three render](https://github.com/AyeSt0/wanju-examples/releases/download/cut-one-prompt-stage3/wanju-cut-preview-stage3.mp4)
+from the [GitHub Release](https://github.com/AyeSt0/wanju-examples/releases/tag/cut-one-prompt-stage3).
+The [stage-two release](https://github.com/AyeSt0/wanju-examples/releases/tag/cut-one-prompt-stage2) remains available.
 The WanJu Cut Gallery reads the preview URL from the remote `cut/index.json`; update that index to
 change the video shown without changing the app. Configure Studio's server-side
 `OPENFILM_EXAMPLES_INDEX` to `https://raw.githubusercontent.com/AyeSt0/wanju-examples/main/cut/index.json`
@@ -61,7 +63,7 @@ against the upstream openfilm registry and will not find this derivative; use `r
 npx openfilm render                      # one-prompt.mp4, 1920×1080, 30 fps
 npx openfilm render --blur               # with motion blur
 
-# extract stills (useful for regenerating look.jpg / film-sheet.jpg)
+# extract stills (useful for choosing a cover)
 npx openfilm look 0-90                   # dense contact sheet across the full 90 s
 npx openfilm look 33.5                   # single frame at 33.5 s
 ```
@@ -99,17 +101,20 @@ a pure function of song time, so the same moment always draws the same picture.
 
 | File | Change |
 | --- | --- |
-| `src/px/palette.js` | Accent colour `signal` set to `#FF4A6E`; full layered palette retained. |
+| `src/px/palette.js`, `src/px/post.js` | Accent and glow use WanJu Cut `#FF4A6E` and its tints. |
 | `src/plates/prompt-data.js` | Token distribution labels replaced with editing vocabulary (cut, frame, clip, trim…). |
 | `src/plates/prompt.js` | On-screen readout strings reframed as timeline/editing semantics. |
-| `src/plates/brand.js` | WanJu Cut mark geometry (polygon outline + SVG loader), replacing OpenFilm's SDF. |
-| `src/plates/brandout.js` | End card: WanJu Cut SVG mark + "WanJu Cut / 玩剧剪辑台" wordmark. |
+| `src/plates/brand.js` | Shared slashed caret, mark outline and SVG loader. |
+| `src/plates/brandout.js` | End card: official dark-surface mark, bilingual wordmark and original attribution. |
 
 ## Rendered assets
 
-`look.jpg` is the contact-sheet preview of this derivative. `assets/data/film-sheet.jpg` is the
-48×45 atlas of 2,160 frames sampled at 24 fps from the film's first 90 seconds; the final chorus
-shows it inside the letters. Regenerate both after changing the shots, timing, palette, or branding.
+`look-stage3.jpg` is the Gallery cover extracted from this render. `assets/data/film-sheet.jpg`
+is the 48×45 atlas of 2,160 frames sampled at 24 fps from the first 90 seconds; the final chorus
+shows it inside the letters. After changing the shots, palette or branding, render first with a
+blank placeholder atlas, rebuild the atlas from that pass, then render the finished video and
+choose a cover from it. Give a changed cover a new filename in the remote index so older Cut
+builds do not show their bundled copy of the previous cover.
 
 ## Customise it
 

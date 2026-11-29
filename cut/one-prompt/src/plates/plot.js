@@ -16,13 +16,14 @@ import * as THREE from 'three';
 import { Scene } from '../px/scene.js';
 import { FSPass, Layer2D, SS_TAP } from '../px/gl.js';
 import { LineBatch } from '../px/lines.js';
-import { LIN, rgba } from '../px/palette.js';
+import { LIN, RGB, rgba } from '../px/palette.js';
 import { F, font, measure, fitSize } from '../px/type.js';
 import { strokeText } from '../px/stroke.js';
 import { clamp, ease, hash, lerp, noise1, prog, pulse, smoothstep, springStep, TAU, frameIdx } from '../px/util.js';
 import { sparkHead, sparkParticles } from '../px/motifs.js';
 import { wStart, wEnd, charTimes } from './lyric.js';
 import { CUT, WINDOW_H4, CARET_H5, frames } from './handoff.js';
+import { drawCutCaret } from './brand.js';
 import { MAIN_FRAG, SLATE_FRAG } from './plot-glsl.js';
 import {
   zlerp, camAff, apply, mul, inv, trs, rotM, objToView, discAff, mat3,
@@ -52,7 +53,7 @@ const THETA1 = 2.02; // open: 116° from closed
 const SL = { x: 40, y: 38, r: -0.028, s: 0.9 };
 const TIP = { x: 560, y: -392 }; // where the sticks meet first
 
-const E8 = [255, 154, 77], S8 = [255, 90, 31], B8 = [238, 233, 223];
+const { ember: E8, signal: S8, bone: B8 } = RGB;
 const mix3 = (a, b, u) => [lerp(a[0], b[0], u), lerp(a[1], b[1], u), lerp(a[2], b[2], u)];
 /** Fresh type: ember → signal → bone over ~0.35 s. */
 function hotCss(age, a = 1) {
@@ -468,10 +469,9 @@ export default class Plot extends Scene {
       const on = tq < this.tCar1 + 0.3 || ((((T1 - tq) / (60 / 122)) % 1) + 1) % 1 < 0.5;
       if (on) {
         c2.setTransform(1, 0, 0, 1, 0, 0);
-        c2.fillStyle = rgba('signal', 1);
         const hgt = CARET_H5.h * car.block, w = CARET_H5.w;
         const cx = lerp(car.x, CARET_H5.x, car.block), cy = lerp(car.y, CARET_H5.y, car.block);
-        c2.fillRect(cx - w / 2, cy - hgt / 2, w, hgt);
+        drawCutCaret(c2, cx, cy, w, hgt, rgba('signal'));
       }
     }
     comp.draw(renderer, L2.upload(), out);

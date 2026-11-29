@@ -1,6 +1,6 @@
 // Helpers for plate `mix` ("Make it bigger, make it loud"): world layout of the desk, colours and heat,
 // the song's levels (VU ballistics, peak meters), meter scales, timecode, and the composite shader.
-import { HEX } from '../px/palette.js';
+import { HEX, LIN } from '../px/palette.js';
 import { clamp, lerp, smoothstep, frameIdx } from '../px/util.js';
 import { RAILS_H12 } from './handoff.js';
 
@@ -23,7 +23,7 @@ export function hexRGB(k) {
 export const css = (c, a = 1) => `rgba(${Math.round(c[0])},${Math.round(c[1])},${Math.round(c[2])},${clamp(a)})`;
 export const mix3 = (a, b, k) => [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)];
 export const mixCss = (a, b, k, alpha = 1) => css(mix3(hexRGB(a), hexRGB(b), clamp(k)), alpha);
-const WHITE_HOT = [255, 240, 220];
+const WHITE_HOT = [255, 240, 244];
 
 /** Fresh type / marks on ink: white-hot tip → ember → signal wake → `base` in ~0.3 s. */
 export function heatCss(age, a = 1, base = 'bone') {
@@ -50,7 +50,7 @@ export function heatFaceCss(age, a = 1) {
 export function heatLin(age, k = 1) {
   if (age < 0) return [0, 0, 0];
   const tip = Math.exp(-age / 0.05), wake = Math.exp(-age / 0.32);
-  return [(1.0 * wake * 1.6 + 1.6 * tip) * k, (0.1 * wake * 1.6 + 1.2 * tip) * k, (0.01 * wake * 1.6 + 0.8 * tip) * k];
+  return LIN.signal.map((channel) => (channel * 1.6 * wake + 1.4 * tip) * k);
 }
 
 // ------------------------------------------------------------------ levels (pure functions of t)

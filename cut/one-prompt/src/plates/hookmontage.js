@@ -7,7 +7,7 @@
 //        swings · copy-pasted rows · pixel smear · slot reels · through the O's counter into · a record of
 //        rotating rings · ONE in op-art lines · strobe on the big kick · FILM! on running film strips · an
 //        infinite cascade · 24 pastes round a ring that spins down while the caret draws the zoetrope's (H6).
-//   n=2: from solid orange (H14): bars cut the orange away from ONE · kaleidoscope · cards flip in as prompt
+//   n=2: from solid signal (H14): bars cut the colour away from ONE · kaleidoscope · cards flip in as prompt
 //        is typed · a flickering grid · spotlights · halftone pumped by the bass · a width wave · a tunnel
 //        pulling in · ONE split on a diagonal · a sunburst · a crop pan across a giant FILM! · the contact
 //        sheet of the whole film (2,160 frames) · an iris closing onto the globe's disc (H15).
@@ -22,6 +22,7 @@ import { sparkHead, sparkParticles } from '../px/motifs.js';
 import { loadBytes } from '../px/load.js';
 import { wStart, charTimes } from './lyric.js';
 import { CARET_H5, RING_H6, GLOBE_H15, frames } from './handoff.js';
+import { drawCutCaret } from './brand.js';
 import { hexRGB, heatCss, COMP } from './hook-kit.js';
 
 const BEAT = 60 / 122;
@@ -31,10 +32,10 @@ const nearestW = (w) => WIDTHS.reduce((a, b) => (Math.abs(b - w) < Math.abs(a - 
 const css = (c, a = 1) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
 const mix3 = (a, b, k) => [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)];
 const SIG = hexRGB('signal'), EMB = hexRGB('ember'), BLD = hexRGB('blood'), INK2 = hexRGB('ink2'), BONE = hexRGB('bone');
-const WHITE = [255, 238, 214];
+const WHITE = [255, 239, 244];
 /** fresh ink type on a light field: born signal, cooling to ink */
 const inkHot = (age) => css(mix3(SIG, hexRGB('ink'), smoothstep(0.03, 0.22, age)));
-/** fresh ink type on the orange field: born bone-white, cooling to ink */
+/** fresh ink type on the signal field: born bone-white, cooling to ink */
 const inkHotO = (age) => css(mix3(mix3(BONE, WHITE, 0.5), hexRGB('ink'), smoothstep(0.02, 0.2, age)));
 const SC = 48, SR = 45; // the contact sheet: 2,160 frames
 
@@ -253,7 +254,7 @@ export default class Plate extends Scene {
     const on = t < this.T0 + 0.09 || ((((this.T0 - tq) / BEAT) % 1) + 1) % 1 < 0.5 || (inh > 0 && Math.floor(t * 32) % 2 === 0);
     if (!on) return;
     const hh = CARET_H5.h * (1 + 0.3 * inh), cw = CARET_H5.w + 4 * inh;
-    c.fillStyle = rgba('signal'); c.fillRect(cx - cw / 2, cy - hh / 2, cw, hh);
+    drawCutCaret(c, cx, cy, cw, hh, rgba('signal'));
     const gI = inh * (1 + inh);
     if (gI > 0.01) this.G.seg2(cx, cy - hh / 2 + cw / 2, cx, cy + hh / 2 - cw / 2, cw, [LIN.signal[0] * 0.9 * gI, LIN.signal[1] * 0.9 * gI, LIN.signal[2] * 0.9 * gI], 1);
     void s;
@@ -1046,7 +1047,7 @@ export default class Plate extends Scene {
         c.fillStyle = rgba('bone', 0.3); c.fillRect(i * CW, j * CH, CW, CH);
       }
       const hot = Math.exp(-(t - t0 - this.tf[k]) / 0.05);
-      if (hot > 0.03) { c.fillStyle = this.cov[k] > 0.45 ? `rgba(255,238,214,${0.8 * hot})` : rgba('ember', 0.5 * hot); c.fillRect(i * CW, j * CH, CW, CH); }
+      if (hot > 0.03) { c.fillStyle = this.cov[k] > 0.45 ? css(WHITE, 0.8 * hot) : rgba('ember', 0.5 * hot); c.fillRect(i * CW, j * CH, CW, CH); }
     }
     c.fillStyle = rgba('ink', 0.85);
     for (let i = 1; i < SC; i++) c.fillRect(i * CW - 1, 0, 2, H);

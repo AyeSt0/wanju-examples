@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { context2D } from '../px/gl.js';
 import { F, font, layout, measure } from '../px/type.js';
-import { rgba } from '../px/palette.js';
+import { RGB, rgba } from '../px/palette.js';
 import { clamp, lerp, smoothstep, TAU } from '../px/util.js';
 import { font as font3d } from '../type3d.js';
 
@@ -37,15 +37,16 @@ export const mixc = (a, b, u) => [lerp(a[0], b[0], u), lerp(a[1], b[1], u), lerp
 
 /** fresh type on the bone board: ember → signal, then it cools to ink (CSS) */
 export function hotInk(age, a = 1) {
-  const E = [255, 154, 77], S = [255, 90, 31], K = [14, 13, 14];
+  const { ember: E, signal: S } = RGB;
+  const K = [14, 13, 14];
   const c = age < 0.06 ? mixc(E, S, clamp(age / 0.06)) : mixc(S, K, smoothstep(0.06, 0.36, age));
   return `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
 }
 /** fresh mono on ink: ember → signal → bone/ash (CSS) */
 export function hotCss(age, a = 1, cool = 'bone') {
   if (age < 0) return rgba(cool, 0);
-  const E = [255, 154, 77], S = [255, 90, 31];
-  const B = cool === 'bone' ? [238, 233, 223] : cool === 'ash' ? [156, 151, 143] : [94, 91, 87];
+  const { ember: E, signal: S } = RGB;
+  const B = RGB[cool] ?? RGB.graphite;
   const c = age < 0.08 ? mixc(E, S, age / 0.08) : mixc(S, B, smoothstep(0.08, 0.36, age));
   return `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
 }

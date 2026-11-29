@@ -72,6 +72,7 @@ export class NightCity {
       in vec3 position; in vec3 iC; in vec3 iU; in vec3 iV; in vec4 iH;
       uniform mat4 projectionMatrix; uniform mat4 modelViewMatrix;
       uniform float t, w0, w1, zoom, winA, beat, flash;
+      uniform vec3 ember, bone;
       out vec3 vCol;
       float h1(float x) { return fract(sin(x * 127.1 + 311.7) * 43758.5453); }
       void main() {
@@ -86,7 +87,7 @@ export class NightCity {
         float age = max(0.0, t - tl);
         float I = (0.1 + 0.22 * fract(iH.x * 13.7)) * (1.0 + 5.0 * exp(-age / 0.07)) * (1.0 + 0.35 * flash);
         float warm = fract(iH.x * 3.71);
-        vec3 c = warm > 0.86 ? vec3(1.0, 0.36, 0.08) * 0.9 : warm > 0.55 ? vec3(1.0, 0.62, 0.3) * 0.7 : vec3(0.86, 0.8, 0.7) * 0.62;
+        vec3 c = warm > 0.86 ? ember * 0.9 : warm > 0.55 ? mix(ember, bone, 0.55) * 0.7 : bone * 0.62;
         vCol = c * I * on * winA / (s * s) + vec3(0.02, 0.019, 0.018) * (1.0 - on) * winA / (s * s);
       }`,
     fragmentShader: FH + /* glsl */ `
@@ -94,6 +95,7 @@ export class NightCity {
       void main() { fragColor = vec4(vCol, 1.0); }`,
     uniforms: {
       t: { value: 0 }, w0: { value: 0 }, w1: { value: 1 }, zoom: { value: 10 }, winA: { value: 1 }, beat: { value: 0 }, flash: { value: 0 },
+      ember: { value: new THREE.Vector3(...LIN.ember) }, bone: { value: new THREE.Vector3(...LIN.bone) },
     },
     depthTest: true, depthWrite: false, transparent: true, blending: THREE.AdditiveBlending,
   });

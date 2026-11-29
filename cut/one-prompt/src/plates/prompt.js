@@ -3,7 +3,7 @@
 // thin edit-field in a vast dark field (a timeline grid revealed from the caret, with 24 edit layers
 // and 7 clips placed). The lyric is typed in 64 px IBM Plex Mono, one clip per sung word: bracket,
 // clip id, leading-space dot, an ember flash cooling to bone, attention arcs back to each earlier
-// clip, and a next-cut distribution that flickers (per frame) until the chosen cut snaps orange —
+// clip, and a next-cut distribution that flickers until the chosen cut snaps to signal —
 // film-editing jokes. On "drop" ⏎ is pressed and the four letters of "drop" fall out of the field
 // (handoff.dropLetter, screen space); the camera follows them down, the field rises out of frame,
 // and the letters punch through the 24 edit layers (each plane heats where a letter crosses it), past
@@ -19,6 +19,7 @@ import { clamp, ease, lerp, prog, pulse, noise1, hash, frameIdx, TAU } from '../
 import { CUT, CARET_H1, DROP_X0, dropLetter, frames } from './handoff.js';
 import { wStart, wEnd, wText, wProg } from './lyric.js';
 import { TOKS, LAYERS } from './prompt-data.js';
+import { drawCutCaret } from './brand.js';
 import {
   pt, K, camAt, w2s, camTransform, mkStroke, drawStroke, heat, hotType, mixCss,
   drawCaretH1, toEdge, EDGE_POST, scale3, tri } from './leader-kit.js';
@@ -282,13 +283,11 @@ export default class Prompt extends Scene {
     if (t < this.toks[0].t0) drawCaretH1(c, 1);
     else if (t < this.tEnter) {
       camTransform(c, cam);
-      c.fillStyle = rgba('signal', 1);
-      c.fillRect(this.caretX(t) - CARET_H1.w / 2, CARET_H1.y - CARET_H1.h / 2, CARET_H1.w, CARET_H1.h);
+      drawCutCaret(c, this.caretX(t), CARET_H1.y, CARET_H1.w, CARET_H1.h, rgba('signal'));
     } else if (t < this.tEnter + 0.1) {
       // ⏎: the caret flares and goes out (the terminal is busy)
       camTransform(c, cam);
-      c.fillStyle = rgba('ember', 1 - (t - this.tEnter) / 0.1);
-      c.fillRect(this.caretX(t) - CARET_H1.w / 2, CARET_H1.y - CARET_H1.h / 2, CARET_H1.w, CARET_H1.h);
+      drawCutCaret(c, this.caretX(t), CARET_H1.y, CARET_H1.w, CARET_H1.h, rgba('ember', 1 - (t - this.tEnter) / 0.1));
     }
     c.setTransform(1, 0, 0, 1, 0, 0);
     this.drawLetters(t, c);

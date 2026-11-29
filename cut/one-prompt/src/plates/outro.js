@@ -18,7 +18,8 @@ import { F, font, layout, measure } from '../px/type.js';
 import { clamp, ease, lerp, prog, pulse, hash, frameIdx } from '../px/util.js';
 import { wStart, wEnd } from './lyric.js';
 import { CUT, CARET_H1, MARK_C, frames } from './handoff.js';
-import { drawCaretH1, EDGE_POST } from './leader-kit.js';
+import { EDGE_POST } from './leader-kit.js';
+import { drawCutCaret } from './brand.js';
 import { buildIcons } from './outro-icons.js';
 import {
   sc, hotType, heatCol, grp, drawLine, drawSpark, sparkPlan, backX, POST_H18, toPost, LINE_Y, LINE_W, LINE_C, WHITE, mixCss } from './premiere-kit.js';
@@ -242,9 +243,7 @@ export default class Outro extends Scene {
     // the caret forms where the mark will stand (H19), not at the leader's caret
     const { w, h } = CARET_H1;
     c.setTransform(1, 0, 0, 1, 0, 0);
-    c.fillStyle = rgba('signal', a);
-    c.fillRect(MARK_C.x - w / 2, MARK_C.y - (h / 2) * grow, w, h * grow);
-    void drawCaretH1;
+    drawCutCaret(c, MARK_C.x, MARK_C.y, w, h * grow, rgba('signal', a));
   }
 
   post(t, wp) {

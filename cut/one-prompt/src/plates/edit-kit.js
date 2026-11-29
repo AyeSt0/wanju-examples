@@ -12,7 +12,7 @@ export function hexRGB(k) {
 export const css = (c, a = 1) => `rgba(${Math.round(c[0])},${Math.round(c[1])},${Math.round(c[2])},${clamp(a)})`;
 export const mix3 = (a, b, k) => [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)];
 export const mixCss = (a, b, k, alpha = 1) => css(mix3(hexRGB(a), hexRGB(b), clamp(k)), alpha);
-const WHITE_HOT = [255, 240, 222];
+const WHITE_HOT = [255, 240, 244];
 
 /** Fresh type on ink: white-hot core → ember → signal, cooled to `base` (bone) in ~0.3 s. */
 export function heatCss(age, a = 1, base = 'bone') {
@@ -210,7 +210,7 @@ export function drawIcon(c, i, lw, ink, hot, dim) {
       c.fillStyle = hot; c.fillRect(-4, -32, 3, 64);
       break;
     }
-    default: { // hook2: solid orange, ink type
+    default: { // hook2: solid signal, ink type
       c.fillStyle = hot; c.fillRect(-52, -32, 104, 64);
       c.fillStyle = 'rgba(10,10,11,1)'; c.font = font(F.mono(600), 26); c.textAlign = 'center'; c.fillText('2,160', 0, 9);
     }
@@ -249,7 +249,7 @@ export function worldSparks(
     const p = at(age), q = at(Math.max(0, age - 0.018));
     const k = 1 - age / lf, heat = k * k, I = o.intensity, S = o.signal;
     lb.seg2(q.x, q.y, p.x, p.y, o.width * (0.5 + k * 0.7) * Math.sqrt(zoom), [
-      (S[0] + (1 - S[0]) * heat) * 2.2 * I, (S[1] + (0.8 - S[1]) * heat) * 2.2 * I, (S[2] + (0.5 - S[2]) * heat) * 2.2 * I,
+      (S[0] + (1 - S[0]) * heat) * 2.2 * I, (S[1] + (0.8 - S[1]) * heat) * 2.2 * I, (S[2] + (0.84 - S[2]) * heat) * 2.2 * I,
     ], Math.min(1, k * 1.4));
   }
 }

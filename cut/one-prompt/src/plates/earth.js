@@ -25,7 +25,7 @@ import * as THREE from 'three';
 import { Scene } from '../px/scene.js';
 import { FSPass, Layer2D, SS_TAP } from '../px/gl.js';
 import { LineBatch } from '../px/lines.js';
-import { LIN, rgba } from '../px/palette.js';
+import { LIN, RGB, rgba } from '../px/palette.js';
 import { F, font, layout, measure, textPoints } from '../px/type.js';
 import { clamp, ease, lerp, prog, pulse, noise1, smoothstep, springStep, hash, TAU, frameIdx } from '../px/util.js';
 import { sparkHead, sparkParticles } from '../px/motifs.js';
@@ -60,7 +60,7 @@ const mixc = (a, b, u) => [lerp(a[0], b[0], u), lerp(a[1], b[1], u), lerp(a[2], 
 const grp = (n, w = 4) => String(Math.max(0, Math.floor(n))).padStart(w, '0').replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
 /** fresh type: ember → signal → bone over ~0.35 s (CSS) */
 function hotCss(age, a = 1) {
-  const E = [255, 154, 77], S = [255, 90, 31], B = [238, 233, 223];
+  const { ember: E, signal: S, bone: B } = RGB;
   const c = age < 0.07 ? mixc(E, S, age / 0.07) : mixc(S, B, smoothstep(0.07, 0.36, age));
   return `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
 }
@@ -69,7 +69,7 @@ function heatLin(age, base) {
   if (age < 0) return [0, 0, 0];
   const tip = Math.exp(-age / 0.05), wake = Math.exp(-age / 0.32);
   const c = mixc(base, sc3(LIN.signal, 1.15), wake);
-  return mixc(c, [5, 3.6, 2.4], tip);
+  return mixc(c, [5, 3.6, 3.9], tip);
 }
 
  // a = -1: the satellite's drop
@@ -561,7 +561,7 @@ export default class Earth extends Scene {
       }
       const age = t - tl;
       const hot = Math.exp(-age / 0.15);
-      const col = mixc(sc3(LIN.signal, 1.25), [5, 3.5, 2.2], hot);
+      const col = mixc(sc3(LIN.signal, 1.25), [5, 3.5, 3.8], hot);
       lb.seg2(pp.x, pp.y, pp.x + 0.01, pp.y, 3.2 + 2.5 * hot + 0.6 * hatP, sc3(col, edge * fadeAll), 1);
       if (age < 0.6) {
         // ping: a ring opening round the city (a screening started)
@@ -715,9 +715,9 @@ export default class Earth extends Scene {
       const hot = Math.exp(-age / 0.06), warm = Math.exp(-age / 0.3);
       const bright = d.word === 107;
       // cools to a sodium bone below the bloom knee; "light" holds hot ember
-      const cool = bright ? mixc(sc3(LIN.ember, 1.7), [2.2, 1.7, 1.2], 0.25 + 0.2 * this.ctx.audio.hit('kick', t, 0.1)) : mixc(sc3(LIN.bone, 0.62), sc3(LIN.ember, 0.62), 0.35);
+      const cool = bright ? mixc(sc3(LIN.ember, 1.7), [2.2, 1.7, 1.8], 0.25 + 0.2 * this.ctx.audio.hit('kick', t, 0.1)) : mixc(sc3(LIN.bone, 0.62), sc3(LIN.ember, 0.62), 0.35);
       let col = mixc(cool, sc3(LIN.signal, 1.8), warm);
-      col = mixc(col, [3.2, 2.4, 1.6], hot);
+      col = mixc(col, [3.2, 2.4, 2.6], hot);
       lb.seg2(pp.x, pp.y, pp.x + 0.01, pp.y, sz * (1 + 0.45 * hot) * (bright ? 1.15 : 1), sc3(col, fade), 1);
     }
   }

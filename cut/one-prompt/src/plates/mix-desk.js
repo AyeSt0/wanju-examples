@@ -1,6 +1,6 @@
 // Plate `mix`: engraved desk instruments drawn with Canvas2D in world (desk) px: the VU movement,
 // LED ladders, the RTA, knobs, buttons, screws, labels, and the breaking hairlines of a wall.
-import { rgba } from '../px/palette.js';
+import { LIN, RGB, rgba } from '../px/palette.js';
 import { F, font } from '../px/type.js';
 import { clamp, ease, hash, lerp, prog, TAU } from '../px/util.js';
 import { css, hexRGB, mix3, vuPos, ladderFrac, LADDER_MARKS } from './mix-kit.js';
@@ -55,8 +55,7 @@ const VU_MAJOR = [-20, -10, -7, -5, -3, -2, -1, 0, 1, 2, 3];
 const VU_MINOR = [-15, -9, -8, -6, -4, -2.5, -1.5, -0.5, 0.5, 1.5, 2.5];
 
 export function faceRGB(k) {
-  const warm = [150, 62, 20];
-  return mix3(hexRGB('ink'), mix3(warm, hexRGB('bone'), clamp((k - 0.15) / 0.85) ** 0.7), Math.min(1, k * 1.25));
+  return mix3(RGB.ink, mix3(RGB.blood, RGB.bone, clamp((k - 0.15) / 0.85) ** 0.7), Math.min(1, k * 1.25));
 }
 
 export function drawVU(d, v, a) {
@@ -224,7 +223,7 @@ export function drawLadder(d, L, a) {
   // clip LED
   const cy = L.yt - pitch * 1.9;
   fillRects(c, [L.x, cy, L.w, h * 1.3], L.clip > 0.5 ? rgba('signal', a) : rgba('graphite', 0.3 * a));
-  if (L.clip > 0.5) d.glow(L.x + 2, cy + h * 0.65, L.x + L.w - 2, cy + h * 0.65, h * 1.3 * d.z, [2.2, 0.22, 0.03], a);
+  if (L.clip > 0.5) d.glow(L.x + 2, cy + h * 0.65, L.x + L.w - 2, cy + h * 0.65, h * 1.3 * d.z, LIN.signal.map((x) => 2.2 * x), a);
   label(d, 'CLIP', L.x + L.w / 2, cy - 8, 10, (L.clip > 0.5 ? 0.95 : 0.45) * a, { align: 'center', col: L.clip > 0.5 ? 'signal' : 'ash' });
   if (L.name) label(d, L.name, L.x + L.w / 2, L.yb + 22, 12, 0.7 * a, { align: 'center' });
   if (L.marks) {
@@ -254,7 +253,7 @@ export function ledBar(d, x0, x1, y, h, n, f, a) {
     const zone = fi > 0.9 ? 2 : fi > 0.75 ? 1 : 0;
     if (fi >= f) off.push(x, y, w, h);
     else (zone === 0 ? bone : zone === 1 ? emb : sig).push(x, y, w, h);
-    if (fi < f && zone > 0) d.glow(x + w / 2, y + 1, x + w / 2, y + h - 1, w * d.z * 0.8, zone === 1 ? [0.9, 0.3, 0.06] : [1.4, 0.14, 0.02], 0.5 * a);
+    if (fi < f && zone > 0) d.glow(x + w / 2, y + 1, x + w / 2, y + h - 1, w * d.z * 0.8, zone === 1 ? LIN.ember : LIN.signal, 0.5 * a);
   }
   const c = d.c;
   fillRects(c, off, rgba('graphite', 0.22 * a));
@@ -316,7 +315,7 @@ export function button(d, x, y, w, h, name, a, lit = null) {
   c.beginPath(); c.roundRect(x, y, w, h, 5); c.fill();
   c.lineWidth = 1 / d.z; c.strokeStyle = rgba('ash', 0.45 * a); c.stroke();
   label(d, name, x + w / 2, y + h / 2 + 4, 11, (lit ? 1 : 0.6) * a, { align: 'center', col: lit ? 'ink' : 'bone' });
-  if (lit === 'signal') d.glow(x + 4, y + h / 2, x + w - 4, y + h / 2, h * d.z * 0.7, [0.9, 0.09, 0.01], 0.6 * a);
+  if (lit === 'signal') d.glow(x + 4, y + h / 2, x + w - 4, y + h / 2, h * d.z * 0.7, LIN.signal, 0.6 * a);
 }
 
 // ------------------------------------------------------------------ a wall giving way (after dense-press)

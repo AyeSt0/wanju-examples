@@ -6,17 +6,17 @@ import { W, H } from '../px/gl.js';
 import { LIN, rgba } from '../px/palette.js';
 import { clamp, ease, lerp } from '../px/util.js';
 import { CARET_H1 } from './handoff.js';
+import { drawCutCaret } from './brand.js';
 
 export const pt = (x, y) => ({ x, y });
 
 // ------------------------------------------------------------------ the caret (H1)
-/** The caret block exactly at CARET_H1 (centre x/y, w x h), in screen px. `a` = signal opacity, `hk` = 0..1 of its height. */
+/** The caret exactly at CARET_H1, in screen px. `a` = opacity, `hk` = 0..1 of its height. */
 export function drawCaretH1(c, a, hk = 1) {
   if (a <= 0 || hk <= 0) return;
   const { x, y, w, h } = CARET_H1;
   c.setTransform(1, 0, 0, 1, 0, 0);
-  c.fillStyle = rgba('signal', a);
-  c.fillRect(x - w / 2, y - (h / 2) * hk, w, h * hk);
+  drawCutCaret(c, x, y, w, h * hk, rgba('signal', a));
 }
 
 /** Post values at the leader → prompt cut (both plates return exactly these on their boundary frames). */

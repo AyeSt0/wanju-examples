@@ -6,7 +6,7 @@
 //                      → 16 PREMIERE, each icon out of the caret to full size; PREMIERE lands on the hit.
 //   2.07 → 6.5         the title as kinetic posters, one per beat, hard cuts: ink / bone / signal fields,
 //                      the type as big as the frame, slammed, slid, stacked, outlined, scrolled.
-//   6.00               the poster: ONE PROMPT over a misregistered orange print, the credits set Swiss.
+//   6.00               the poster: ONE PROMPT over a misregistered signal print, the credits set Swiss.
 //   6.5 → 7.48         the poster is squashed into one hairline; on the downbeat the hairline retracts into
 //                      the caret (the outro's retract again): H1, the caret steady at CARET_H1.
 import * as THREE from 'three';
@@ -20,6 +20,7 @@ import { clamp, ease, lerp, pulse, hash, frameIdx } from '../px/util.js';
 import { wStart } from './lyric.js';
 import { CUT, CARET_H1 } from './handoff.js';
 import { drawCaretH1, hotType, EDGE_POST, toEdge } from './leader-kit.js';
+import { drawCutCaret } from './brand.js';
 import { buildIcons } from './outro-icons.js';
 import { heatCol, sc, grp, LINE_Y, LINE_W, LINE_C } from './premiere-kit.js';
 
@@ -184,7 +185,7 @@ export default class Unfold extends Scene {
         field(SIG());
         zoomAt(960, 540, slam(0.18), () => {
           txt('ONE', BLACK, 1060, -30, 930, INK());
-          if (blink) { c.fillStyle = INK(); c.fillRect(1700, 170, 96, 760); }
+          if (blink) drawCutCaret(c, 1748, 550, 96, 760, INK());
         });
         mono('ONE PROMPT — A FILM IN ONE LINE', 60, 64, 16, INK(0.8));
         break;
@@ -255,7 +256,7 @@ export default class Unfold extends Scene {
       }
       case 7: { // 5.51: bone, the caret as tall as the frame, typing "one line" fast
         field(BONE());
-        c.fillStyle = SIG(); c.fillRect(150, 120, 120, 840);
+        drawCutCaret(c, 210, 540, 96, 840, SIG());
         const sN = 'one line';
         const n = Math.min(sN.length, Math.floor(a / 0.05) + 1);
         c.font = font(F.mono(600), 250);

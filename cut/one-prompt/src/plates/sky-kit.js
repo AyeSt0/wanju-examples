@@ -1,6 +1,6 @@
 // Plate `sky`: shared kit — the camera, colour helpers, and the matte painting's brush strokes
 // (spines, bristles, the words set along them, and when the brush reaches every point).
-import { LIN, rgba } from '../px/palette.js';
+import { LIN, RGB, rgba } from '../px/palette.js';
 import { F, layout, textPoints } from '../px/type.js';
 import { clamp, hash, lerp, noise1, smoothstep } from '../px/util.js';
 import { wStart, wEnd, wText, charTimes } from './lyric.js';
@@ -14,7 +14,7 @@ const mixc = (a, b, k) => [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], 
 /** Fresh type (sRGB css): ember → signal → bone over ~0.35 s. */
 export function hotCss(age, a = 1) {
   if (age < 0) return rgba('bone', 0);
-  const E = [255, 154, 77], S = [255, 90, 31], B = [238, 233, 223];
+  const { ember: E, signal: S, bone: B } = RGB;
   const c = age < 0.08 ? mixc(E, S, age / 0.08) : mixc(S, B, smoothstep(0.08, 0.36, age));
   return `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
 }

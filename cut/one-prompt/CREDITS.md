@@ -4,9 +4,9 @@
 
 This is a derivative example for WanJu Cut / 玩剧剪辑台, based on the upstream
 `openfilm/examples` One Prompt film (commit `7cd73bbfef6c690307ba316cc0dd62264f785138`,
-MIT). Changes from the upstream source: accent colour, on-screen prompt and readout vocabulary,
-and the end-card (OpenFilm mark replaced with the WanJu Cut mark). The song, lyrics, timing
-data, shot structure, and engine are unchanged. All original author attributions and license
+MIT). Changes from the upstream source: the accent palette and lighting, the typing/playhead
+motif, on-screen prompt and readout vocabulary, and the end-card. The original song, lyrics,
+timing data, shot structure, and rendering engine are retained. All original author attributions and license
 notices below are preserved in full.
 
 The accompanying `LICENSE` applies to the example code and song. The font files and official
@@ -46,7 +46,7 @@ the font file's metadata.
 
 ## The WanJu Cut mark
 
-`assets/wanju-cut-v21-color.svg` is the official WanJu Cut / 玩剧剪辑台 mark. It is owned by
+`assets/wanju-cut-v21-color-on-dark.svg` is the official WanJu Cut / 玩剧剪辑台 mark for dark surfaces. It is owned by
 the WanJu brand and is **not** covered by the MIT license that applies to this example's code
 and song. It is supplied here solely for display in the end-card of this derivative example;
 its paths and colours are not modified by any source file in this example.

@@ -9,10 +9,20 @@ export const HEX = {
   ash: '#9C978F', // mid grey
   bone: '#EEE9DF', // paper white, primary text
   signal: '#FF4A6E', // WanJu Cut pulse red
-  ember: '#FF9274', // hot cores
+  ember: '#FF8FA5', // hot cores, a tint of signal
   blood: '#A7354F', // deep red shadow
   acid: '#8B5CFF', // violet for "purple words"
 };
+
+function rgbFromHex(hex) {
+  const n = parseInt(hex.replace('#', ''), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+/** sRGB triplets for interpolating Canvas colours. */
+export const RGB = Object.fromEntries(
+  Object.entries(HEX).map(([k, v]) => [k, rgbFromHex(v)]),
+);
 
 /** Linear RGB triplets for GL uniforms. */
 export const LIN = Object.fromEntries(
@@ -21,7 +31,6 @@ export const LIN = Object.fromEntries(
 
 /** CSS rgba() for Canvas2D. */
 export function rgba(key, a = 1) {
-  const hex = (HEX)[key] ?? key;
-  const n = parseInt(hex.replace('#', ''), 16);
-  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+  const [r, g, b] = RGB[key] ?? rgbFromHex(key);
+  return `rgba(${r},${g},${b},${a})`;
 }

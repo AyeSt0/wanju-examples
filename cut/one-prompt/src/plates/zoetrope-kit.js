@@ -3,9 +3,11 @@
 // and the lyric band that is redrawn every frame as the words are sung).
 import * as THREE from 'three';
 import { W, H, context2D } from '../px/gl.js';
+import { HEX } from '../px/palette.js';
 import { F, font, layout, measure } from '../px/type.js';
 import { clamp, lerp, TAU } from '../px/util.js';
 import { Z } from './zoetrope-glsl.js';
+import { drawCutCaret } from './brand.js';
 
 export const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 export const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -77,7 +79,7 @@ export function makeStripTexture() {
     c.fillStyle = `rgba(90,80,60,${0.03 + ((i * 31) % 10) / 400})`;
     c.fillRect(x, y, 1.2, 1.2);
   }
-  const ink = '#1A1816', sig = '#FF5A1F';
+  const ink = '#1A1816';
   const base = STRIP_H * 0.8;
   for (let j = 0; j < 16; j++) {
     const x0 = j * fw;
@@ -99,9 +101,8 @@ export function makeStripTexture() {
     // ghosts of the bounce (the arc it flies)
     for (let g = 1; g <= 3; g++) {
       const b = bounce(j - g * 2 + 16);
-      c.fillStyle = `rgba(26,24,22,${0.16 - g * 0.04})`;
       const cx = x0 + fw * 0.56 - g * 2 * 5.5, hh = 50;
-      c.fillRect(cx - 7 * b.sx, base - 2 - b.h * 88 - hh * b.sy, 14 * b.sx, hh * b.sy);
+      drawCutCaret(c, cx, base - 2 - b.h * 88 - hh * b.sy / 2, 14 * b.sx, hh * b.sy, `rgba(26,24,22,${0.16 - g * 0.04})`);
     }
     const b = bounce(j);
     const cx = x0 + fw * 0.56, w = 14 * b.sx, hh = 50 * b.sy;
@@ -109,8 +110,7 @@ export function makeStripTexture() {
     // shadow on the line, smaller the higher it flies
     c.fillStyle = 'rgba(26,24,22,0.55)';
     c.beginPath(); c.ellipse(cx, base + 5, 16 * (1 - 0.55 * b.h) + 3, 2.6, 0, 0, TAU); c.fill();
-    c.fillStyle = sig;
-    c.fillRect(cx - w / 2, y1 - hh, w, hh);
+    drawCutCaret(c, cx, y1 - hh / 2, w, hh, HEX.signal);
     // registration tick under each frame's centre (it sits under a slit on the far side)
     c.fillStyle = ink;
     c.fillRect(x0 + fw / 2 - 0.75, STRIP_H - 18, 1.5, 8);

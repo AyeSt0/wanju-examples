@@ -1,5 +1,5 @@
 // WanJu Cut mark geometry for the brandout plate and the outro-icons rewind montage.
-// The mark is the official assets/wanju-cut-v21-color.svg, supplied with this repository.
+// The mark is the official assets/wanju-cut-v21-color-on-dark.svg.
 // SVG viewBox 0 0 347 319; transform="translate(0,319) scale(0.1,-0.1)" maps internal
 // path coordinates (y-up, 10× scale, range ~0–3470 × 0–3190) to SVG pixels.
 //
@@ -33,7 +33,7 @@ function toUnit(px, py) {
   return { x: (svgX / 347) * 2 - 1, y: (svgY / 319) * 2 - 1 };
 }
 
-// Main body outline: the C/W shape (path 1, fill #1A1A1A).
+// Main body outline: the C/W shape (path 1).
 // Key vertices extracted from the relative-command path, converted to absolute internal coords.
 // The SVG path uses relative cubic beziers (c…); we approximate with straight segments at
 // the anchor points only, which is sufficient for a hairline montage icon.
@@ -76,6 +76,21 @@ const WEDGE_PTS = [
 /** Polygon outlines for the outro rewind montage icon (unit coords, y down). */
 export const MARK_POLYS = [BODY_PTS, BAR_PTS, WEDGE_PTS];
 
+/** The typing/playhead motif: a thin stem and the raised, diagonal shard from the mark. */
+export function drawCutCaret(c, x, y, w, h, colour) {
+  if (w <= 0 || h <= 0) return;
+  const top = y - h / 2;
+  c.fillStyle = colour;
+  c.fillRect(x - w * 0.35, top, w * 0.7, h * 0.6);
+  c.beginPath();
+  c.moveTo(x - w * 0.15, top + h * 0.7);
+  c.lineTo(x + w, top + h * 0.76);
+  c.lineTo(x + w * 0.42, top + h);
+  c.lineTo(x - w * 0.68, top + h);
+  c.closePath();
+  c.fill();
+}
+
 /**
  * Load the WanJu Cut mark SVG as an HTMLImageElement.
  * Returns a Promise<HTMLImageElement>. The path is relative to the film root (film.html).
@@ -84,10 +99,10 @@ export function loadMarkImage() {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error('Could not load assets/wanju-cut-v21-color.svg'));
+    img.onerror = () => reject(new Error('Could not load the WanJu Cut end-card mark'));
     // load.js ROOT is ../../ from src/px/; here we're in src/plates/, so same two levels up
     const root = new URL('../../', import.meta.url);
-    img.src = new URL('assets/wanju-cut-v21-color.svg', root).href;
+    img.src = new URL('assets/wanju-cut-v21-color-on-dark.svg', root).href;
   });
 }
 
@@ -123,5 +138,6 @@ export const END_CARD = (() => {
     // where the outro's caret forms (H19): the mark's visual centre, left of frame centre
     // because the group — not the mark alone — is centred
     markC: { x: MARK_X0 + MARK_W / 2, y: 540 },
+    accentC: { x: MARK_X0 + MARK_W * (256 / 347), y: 540 + MARK_H * ((220 - 159.5) / 319) },
   };
 })();

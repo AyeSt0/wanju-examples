@@ -629,7 +629,7 @@ export default class Plate extends Scene {
         c.beginPath(); c.arc(lx, ly, 7, 0, Math.PI * 2); c.fill();
         c.strokeStyle = rgba('ash', 0.5 * a); c.lineWidth = 1 / d.z; c.stroke();
         label(d, on ? 'PEAK · HELD' : 'PEAK', lx - 14, ly + 4, 10, (on ? 1 : 0.5) * a, { align: 'right', col: on ? 'signal' : 'ash' });
-        if (on) d.glow(lx, ly, lx + 0.01, ly, 16, [2.4, 0.24, 0.03], a);
+        if (on) d.glow(lx, ly, lx + 0.01, ly, 16, LIN.signal.map((x) => 2.4 * x), a);
       }
       // readouts
       const ov = pinned ? Math.floor((t - this.tLoud) * 480) + 1 : 0;

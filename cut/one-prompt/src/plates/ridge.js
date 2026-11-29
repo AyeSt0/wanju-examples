@@ -16,7 +16,7 @@ import { FSPass, Layer2D, W, H, clearRT } from '../px/gl.js';
 import { LineBatch } from '../px/lines.js';
 import { sparkHead, sparkParticles } from '../px/motifs.js';
 import { F, font, layout, smart } from '../px/type.js';
-import { LIN, rgba } from '../px/palette.js';
+import { LIN, RGB, rgba } from '../px/palette.js';
 import { clamp, lerp, ease, prog, pulse, hash, noise1, TAU } from '../px/util.js';
 import { wStart, wEnd, wText, charTimes } from './lyric.js';
 import { dropLetter, GROUND_H3, frames } from './handoff.js';
@@ -975,12 +975,11 @@ const HZ_MINOR = [150, 300, 400, 700, 1500, 3000, 4000, 7000];
 /** White-hot → ember → bone cooling for fresh type. */
 function heatCss(heat, alpha) {
   if (heat < 0.02) return rgba('bone', alpha);
-  const k = 1 - heat;
-  const r = Math.round(lerp(255, 238, k)), g = Math.round(lerp(150, 233, k)), b = Math.round(lerp(70, 223, k));
-  return `rgba(${r},${g},${b},${alpha})`;
+  const rgb = RGB.bone.map((value, i) => Math.round(lerp(value, RGB.ember[i], heat)));
+  return `rgba(${rgb.join(',')},${alpha})`;
 }
 /** White-hot → ember → signal (shards). */
 function hotCss(heat, alpha) {
-  const r = 255, g = Math.round(lerp(90, 245, heat)), b = Math.round(lerp(31, 225, heat));
-  return `rgba(${r},${g},${b},${alpha})`;
+  const rgb = RGB.signal.map((value, i) => Math.round(lerp(value, [255, 245, 247][i], heat)));
+  return `rgba(${rgb.join(',')},${alpha})`;
 }

@@ -14,10 +14,10 @@ const css = (c, a = 1) => `rgba(${Math.round(c[0])},${Math.round(c[1])},${Math.r
 const mix3 = (a, b, k) => [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)];
 export function mixCss(a, b, k, alpha = 1) { return css(mix3(hexRGB(a), hexRGB(b), clamp(k)), alpha); }
 
-const WHITE_HOT = [255, 238, 214];
+const WHITE_HOT = [255, 239, 244];
 /**
  * Fresh type on ink: white-hot core → ember → signal, cooled to bone in ~0.3 s.
- * On the signal field (hook 2) the same strike is a bone flash that cools to ink (soot on the orange).
+ * On the signal field (hook 2) the same strike is a white flash that cools to ink.
  */
 export function heatCss(age, field, a = 1) {
   if (age < 0) return css(hexRGB(field === 'ink' ? 'bone' : 'ink'), a);

@@ -20,7 +20,7 @@ import * as THREE from 'three';
 import { Scene } from '../px/scene.js';
 import { FSPass, Layer2D, W, H, SS_TAP } from '../px/gl.js';
 import { LineBatch } from '../px/lines.js';
-import { LIN, rgba } from '../px/palette.js';
+import { LIN, RGB, rgba } from '../px/palette.js';
 import { F, font } from '../px/type.js';
 import { clamp, ease, lerp, prog, pulse, noise1, smoothstep, springStep, keys, TAU } from '../px/util.js';
 import { wStart, wEnd, wText, charTimes } from './lyric.js';
@@ -46,8 +46,8 @@ const mixc = (a, b, u) => [lerp(a[0], b[0], u), lerp(a[1], b[1], u), lerp(a[2], 
 /** fresh type / fresh lines: ember → signal → bone over ~0.35 s (CSS) */
 function hotCss(age, a = 1, cool = 'bone') {
   if (age < 0) return rgba(cool, 0);
-  const E = [255, 154, 77], S = [255, 90, 31];
-  const B = cool === 'bone' ? [238, 233, 223] : cool === 'ash' ? [156, 151, 143] : [94, 91, 87];
+  const { ember: E, signal: S } = RGB;
+  const B = RGB[cool] ?? RGB.graphite;
   const c = age < 0.08 ? mixc(E, S, age / 0.08) : mixc(S, B, smoothstep(0.08, 0.36, age));
   return `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
 }

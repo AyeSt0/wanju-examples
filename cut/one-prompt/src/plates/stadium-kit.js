@@ -2,7 +2,7 @@
 // metres, origin at the centre spot, x east, y south = screen-down), colour heat, the 2D camera, the seat
 // count, the section list, and the lettering mask the shader samples (pitch paint, card stunt, rain imprints).
 import * as THREE from 'three';
-import { HEX } from '../px/palette.js';
+import { HEX, LIN } from '../px/palette.js';
 import { F, font, layout } from '../px/type.js';
 import { clamp, lerp, smoothstep } from '../px/util.js';
 
@@ -31,7 +31,7 @@ export function hexRGB(k) {
 }
 export const css = (c, a = 1) => `rgba(${Math.round(c[0])},${Math.round(c[1])},${Math.round(c[2])},${clamp(a)})`;
 const mix3 = (a, b, k) => [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)];
-const WHITE_HOT = [255, 242, 226];
+const WHITE_HOT = [255, 242, 246];
 /** fresh type on ink: white-hot tip → ember → signal wake → `base` in ~0.3 s */
 export function heatCss(age, a = 1, base = 'bone') {
   if (age < 0) return css(hexRGB(base), a);
@@ -46,7 +46,7 @@ export function heatCss(age, a = 1, base = 'bone') {
 export function heatLin(age, k = 1) {
   if (age < 0) return [0, 0, 0];
   const tip = Math.exp(-age / 0.05), wake = Math.exp(-age / 0.32);
-  return [(1.6 * wake + 1.6 * tip) * k, (0.16 * wake + 1.2 * tip) * k, (0.02 * wake + 0.8 * tip) * k];
+  return LIN.signal.map((channel) => (channel * 1.6 * wake + 1.4 * tip) * k);
 }
 
 // ------------------------------------------------------------------ camera

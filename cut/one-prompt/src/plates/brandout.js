@@ -1,10 +1,5 @@
-// Plate `brandout` (BRAND_T → FILM_END): the outro has drawn its one line back into the caret at
-// the mark's centre (END_CARD.markC). The caret wakes; then the WanJu Cut mark
-// (assets/wanju-cut-v21-color.svg) is drawn, its two signal-coloured shapes strobing in first,
-// then the full mark settling to full opacity. Beside it the wordmark "WanJu Cut" is set in
-// IBM Plex Mono, with "玩剧剪辑台" beneath it in a CJK-safe system font stack. The mark +
-// wordmark group is centred on the frame (see END_CARD in brand.js). No URL is shown; this is a
-// derivative example, not the product page.
+// Plate `brandout`: the typing/playhead motif slides into the accent shapes of the dark-surface
+// WanJu Cut mark, then the bilingual wordmark and adaptation credit settle beside it.
 import { Scene } from '../px/scene.js';
 import { Layer2D, clearRT } from '../px/gl.js';
 import { LineBatch } from '../px/lines.js';
@@ -14,7 +9,7 @@ import { LIN, rgba } from '../px/palette.js';
 import { clamp, ease, lerp } from '../px/util.js';
 import { CARET_H1 } from './handoff.js';
 import { hotType, EDGE_POST } from './leader-kit.js';
-import { loadMarkImage, END_CARD } from './brand.js';
+import { drawCutCaret, loadMarkImage, END_CARD } from './brand.js';
 
 const seg = (t, a, b) => clamp((t - a) / Math.max(1e-6, b - a));
 
@@ -37,29 +32,23 @@ export default class BrandOut extends Scene {
     const t = f.t;
 
     // timing
-    const tWake   = S0 + 0.04;
-    const tReveal = tWake  + 0.08;  // mark starts to appear
-    const tSettle = tReveal + 0.55; // mark fully opaque, caret hand fades
+    const tReveal = S0 + 0.24;
+    const tSettle = S0 + 0.67;
     const tWord   = tSettle + 0.08; // wordmark types in
     const tSub    = tWord   + 0.32; // sub-title types in
     const fade    = seg(t, S1 - 0.45, S1 - 0.03);
 
-    clearRT(renderer, out, [0, 0, 0]);
+    clearRT(renderer, out, LIN.ink);
 
-    // ---- caret / hand line (at the mark's centre, where the outro parked it)
+    // The closing caret moves from the hand-off position into the logo's accent shapes.
+    const move = ease.inOutCubic(seg(t, S0, tReveal + 0.12));
+    const cx = lerp(markCX, END_CARD.accentC.x, move);
+    const cy = lerp(MY, END_CARD.accentC.y, move);
+    const h = lerp(CARET_H1.h, MARK_H / 2, move);
+    const handOn = 1 - seg(t, tReveal + 0.05, tReveal + 0.25);
     const lb = this.lb; lb.clear();
-    const wake   = ease.outCubic(seg(t, S0, tWake));
-    const handOn = 1 - seg(t, tReveal + 0.05, tReveal + 0.28);
-    const up     = ease.outExpo(seg(t, tWake - 0.04, tWake + 0.12));
-    const half   = lerp(CARET_H1.h / 2, MARK_H / 2, up);
-    const colK   = 1 + 1.5 * up;
-    const col    = [LIN.signal[0] * colK, LIN.signal[1] * colK, LIN.signal[2] * colK];
-    if (handOn > 0 && t >= S0) {
-      lb.seg2(markCX, MY - half, markCX, MY + half, lerp(CARET_H1.w, 5, up), col, (0.85 + 0.15 * wake) * handOn);
-      if (up > 0.5) {
-        sparkHead(lb, markCX, MY - half, t, 0.7, handOn);
-        sparkHead(lb, markCX, MY + half, t, 0.7, handOn);
-      }
+    if (handOn > 0 && move > 0) {
+      sparkHead(lb, cx, cy - h / 2, t, 0.75, handOn * move);
     }
     lb.render(renderer, out);
 
@@ -67,30 +56,14 @@ export default class BrandOut extends Scene {
     const L = this.text; L.clear();
     const c = L.ctx;
     const o = 1 - fade;
+    drawCutCaret(c, cx, cy, CARET_H1.w, h, rgba('signal', handOn * o));
 
-    // the SVG mark: fade in then hold, with a brief signal flash on its accent shapes
+    // The official mark is displayed without recolouring it.
     if (this.markImg && t >= tReveal) {
-      const baseA = ease.outCubic(seg(t, tReveal, tSettle)) * o;
-      const flashK = Math.exp(-Math.max(0, t - tReveal) * 7); // hot leading edge
-      const markY0 = MY - MARK_H / 2;
-
-      if (baseA > 0.01) {
-        c.save();
-        c.globalAlpha = baseA;
-        c.drawImage(this.markImg, MARK_X0, markY0, MARK_W, MARK_H);
-        c.restore();
-      }
-      // signal pulse overlay on first appearance (simulates the "engraved then filled" feeling)
-      if (flashK > 0.02) {
-        c.save();
-        c.globalAlpha = flashK * 0.55 * o;
-        c.fillStyle = rgba('signal', 1);
-        c.fillRect(MARK_X0, markY0, MARK_W, MARK_H);
-        // cut through to show the mark shape by compositing: lighter blend is enough for a flash
-        c.globalCompositeOperation = 'destination-in';
-        c.drawImage(this.markImg, MARK_X0, markY0, MARK_W, MARK_H);
-        c.restore();
-      }
+      c.save();
+      c.globalAlpha = ease.outCubic(seg(t, tReveal, tSettle)) * o;
+      c.drawImage(this.markImg, MARK_X0, MY - MARK_H / 2, MARK_W, MARK_H);
+      c.restore();
     }
 
     // wordmark "WanJu Cut" — IBM Plex Mono SemiBold, in the group's right text column
@@ -124,19 +97,18 @@ export default class BrandOut extends Scene {
       const done = nS >= SUB_LABEL.length;
       const blink = !done || Math.floor((t - tSub - SUB_LABEL.length * 0.055) * 2.2) % 2 === 0;
       if (blink) {
-        c.fillStyle = rgba('signal', blink ? o : 0.12 * o);
-        c.fillRect(TEXT_X0 + nS * SS_ADV + 4, subY - SS * 0.78, 4, SS * 0.95);
+        drawCutCaret(c, TEXT_X0 + nS * SS_ADV + 7, subY - SS * 0.3, 6, SS * 0.95, rgba('signal', o));
       }
     }
 
     // "derivative example" caption, bottom left, small
     if (t >= tWord) {
       const ca = ease.outCubic(seg(t, tWord, tWord + 0.4)) * o;
-      c.font = font(F.mono(400), 12);
+      c.font = font(F.mono(400), 15);
       c.letterSpacing = '1px';
-      c.fillStyle = rgba('graphite', 0.9 * ca);
+      c.fillStyle = rgba('ash', 0.9 * ca);
       c.textBaseline = 'alphabetic';
-      c.fillText('WanJu Cut example · One Prompt · MIT', 64, 1040);
+      c.fillText('One Prompt / Adapted from OpenFilm contributors', 64, 1040);
       c.letterSpacing = '0px';
     }
 

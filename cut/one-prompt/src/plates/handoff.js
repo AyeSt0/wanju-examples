@@ -27,7 +27,7 @@ export const CUT = {
   outro: beatBefore(wStart(113)), // "All"
 };
 
-/** H1 leader → prompt: the caret, a signal block, steady (not blinking) across the cut */
+/** H1 leader → prompt: the signal caret, steady (not blinking) across the cut */
 export const CARET_H1 = { x: 300, y: 540, w: 14, h: 58 };
 
 /**
@@ -76,8 +76,7 @@ export const DOT_H11 = { x: 960, y: 540, r: 6 };
 export const RAILS_H12 = { y1: 300, y2: 780 };
 /** H13 stadium → edit: three horizontal hairlines across the frame (touchlines become timeline tracks) */
 export const TRACKS_H13 = { ys: [380, 560, 740] };
-/** H14 edit → hook2: the frame is solid signal orange (inside the BEAT! clip) */
-export const ORANGE_H14 = true;
+// H14 edit → hook2: the frame is solid signal (inside the BEAT! clip).
 /** H15 hook2 → earth: a bone circle at frame centre (the globe's limb) */
 export const GLOBE_H15 = { x: 960, y: 540, r: 380 };
 /** H17 earth → premiere: one hot point of city light at frame centre (the city we descend into) */

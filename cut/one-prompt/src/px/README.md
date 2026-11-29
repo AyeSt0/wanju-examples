@@ -35,7 +35,7 @@ file lists what differs here. The plates in `src/plates` and the edit in `src/pl
   - 122 BPM (beat 0.4918 s).
 - Lyrics (`this.ctx.lyrics`) are built from `src/lyrics.js`.
 - Palette (`palette.js`):
-  - `signal #FF5A1F`, `ember #FF9A4D`, `blood #B8260E`; ink, bone, graphite and ash as in the reference.
+  - `signal #FF4A6E`, `ember #FF8FA5`, `blood #A7354F`; ink, bone, graphite and ash as in the reference.
   - `acid` is a **violet** `#8B5CFF`, only for "purple words" (46.7–50 s).
   - Only signal and ember may exceed ~0.85 linear. Bone type must stay crisp; the default bloom knee is 0.12.
 - The engine can average motion-blur sub-frames itself (`Engine.render`'s `samples`), but the pages draw one sample

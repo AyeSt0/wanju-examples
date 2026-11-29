@@ -5,7 +5,7 @@
 //   V2      the lyric: one vocal clip per line (VOX_L16 / VOX_L17) and the word clips cut out of it.
 //   V1      the picture: the film recut to the beat, one clip per beat, each an earlier plate as a line icon.
 //   A1      the song's own waveform (this.ctx.audio), heated by age where the playhead has just passed.
-//   the playhead is the caret: a signal block on the ruler and a hairline through the tracks.
+//   the playhead is the Cut caret: a diagonal shard on the ruler and a hairline through the tracks.
 // H13     the first frame is the stadium's three touchlines: bone hairlines at y = 380 / 560 / 740 on ink. On the
 //         drop they become the track dividers; the timeline builds out from the playhead as a hot front.
 // Cut!    each CUT! is stamped into the vocal clip at the playhead on its sung start and the razor (a hot blade)
@@ -14,12 +14,12 @@
 //         A clip is only ever split into segments: no overlaps.
 // On the beat!  each word is born at the playhead as its own clip and a magnet snaps it onto the next free
 //         8th marker (spring, strobe echoes, a dashed snapping guide, the marker flashes). BEAT! is the big one:
-//         a wide, solid signal-orange clip with ink type.
+//         a wide, solid signal clip with ink type.
 // pass 2  the camera snaps closer and rolls on the downbeat; the razor cuts all three tracks (four things), and
 //         a time-remap stutter replays "Cut! Cut!" ×2 ×3 (the whole timeline is rendered at remapped time: the
 //         playhead loops back to IN, ×1 ×2 ×3 badge, loop brackets), with deadpan EDL lines.
 // H14     after the last "beat!" the camera pushes (log zoom) into the BEAT! clip: at CUT.hook2 the whole frame is
-//         solid signal orange.
+//         solid signal.
 // Camera: beat-stepped page scroll (the page jumps one beat at every beat, with anticipation) following the
 // playhead; per-word nod staircase (log zoom about the frame centre); a roll snap for pass 2; the exit push.
 import * as THREE from 'three';
@@ -31,6 +31,7 @@ import { F, font, measure } from '../px/type.js';
 import { clamp, ease, lerp, prog, pulse, springStep, smoothstep, hash, noise1, frameIdx } from '../px/util.js';
 import { wStart, wEnd } from './lyric.js';
 import { CUT, TRACKS_H13, frames } from './handoff.js';
+import { drawCutCaret } from './brand.js';
 import {
   camXf, apply, invXf, lerpCam, heatCss, hairCss, mixCss, tc, thousands, drawIcon, worldSparks, PLATES, NOTES } from './edit-kit.js';
 
@@ -49,7 +50,7 @@ const Z_END = 10;
 /** marker comments by bar number */
 const MARKS = [
   [30, 'M · LAST CROWD SHOT'], [31, 'M · THE DROP. DO NOT BE SUBTLE'], [32, 'M · LINE 16 · CUT ON THE WORD'],
-  [33, 'M · BEAT! LANDS HERE (IT WILL NOT)'], [34, 'M · LINE 17 · SAME, LOUDER'], [35, 'M · HOOK 2 · EVERYTHING ORANGE'],
+  [33, 'M · BEAT! LANDS HERE (IT WILL NOT)'], [34, 'M · LINE 17 · SAME, LOUDER'], [35, 'M · HOOK 2 · CUT RED'],
 ];
 
 export default class Plate extends Scene {
@@ -60,7 +61,7 @@ export default class Plate extends Scene {
     uniform sampler2D tex; uniform vec3 bg;
     void main() { vec4 s = texture(tex, vUv); fragColor = vec4(mix(bg, s.rgb, s.a), 1.0); }`,
   { tex: { value: null }, bg: { value: new THREE.Vector3() } });
-  // punch frames: the neutral picture swaps ink <-> bone (by luminance), orange stays orange
+  // punch frames: the neutral picture swaps ink <-> bone, signal stays signal
   // plus the force of a cut: the whole frame is sliced along the razor (the two halves jump apart
   // vertically and spring back), a white-hot seam, a roll kick and an RGB split across the seam
   fin = new FSPass(/* glsl */ `
@@ -191,7 +192,7 @@ export default class Plate extends Scene {
     }
     this.a1 = { x0: this.X(this.T0 - 5), x1: this.X(this.T1 + 3) };
 
-    // the exit: pushed into the orange of the last BEAT! clip, past its type
+    // the exit: pushed into the signal of the last BEAT! clip, past its type
     this.P = { x: beat2.xl + PADW + beat2.tw + 300, y: (TRK.v2[0] + TRK.v2[1]) / 2 };
     this.E1 = { x: beat2.xl + PADW + beat2.tw * 0.62, y: (TRK.v2[0] + TRK.v2[1]) / 2 + 8, z: 1.5, r: -0.035 };
 
@@ -214,7 +215,7 @@ export default class Plate extends Scene {
     for (const w of this.wclips) E.push({ t: w.tl, s: `${String(w.n).padStart(3, '0')}  ${w.text.padEnd(7)}  V2        SNAP → ${w.label.padEnd(5)} +${w.fr} fr${w.big ? '  (THE BIG ONE)' : ''}` });
     E.push({ t: au.timeOfBeat(Math.ceil(au.beatAt(wEnd(86) + 0.12))), s: 'EDL 001 · 2 CUTS · 0 REGRETS', sum: true });
     E.push({ t: wEnd(91) + 0.04, s: 'EDL 002 · 2 CUTS · 0 REGRETS', sum: true });
-    E.push({ t: wEnd(91) + 0.3, s: `013  BEAT! → 16_HOOK2  CUT TO ORANGE  ${f(this.T1)}` });
+    E.push({ t: wEnd(91) + 0.3, s: `013  BEAT! → 16_HOOK2  CUT TO SIGNAL  ${f(this.T1)}` });
     E.sort((a, b) => a.t - b.t);
   }
 
@@ -840,7 +841,7 @@ export default class Plate extends Scene {
     c.save(); c.globalAlpha = on;
     c.fillStyle = rgba('signal', 0.95);
     c.fillRect(x - 1 * px, Y.rulerTop, 2 * px, Y.bot - Y.rulerTop);
-    c.fillRect(x - 7, Y.rulerTop, 14, 58);
+    drawCutCaret(c, x, Y.rulerTop + 29, 14, 58, rgba('signal', 0.95));
     // TC flag
     const fr = frames(tr);
     const txt = tc(fr);
@@ -865,9 +866,9 @@ export default class Plate extends Scene {
     const on = prog(t, this.T0 + 0.006, this.T0 + 0.05) * (1 - prog(t, this.PU0 + 0.3, this.PU0 + 0.7));
     const x = this.X(tr);
     if (on > 0) {
-      const a = apply(m, x, Y.rulerTop + 7), b = apply(m, x, Y.rulerTop + 51);
+      const a = apply(m, x, Y.rulerTop + 5), b = apply(m, x, Y.rulerTop + 29);
       const I = on * (0.8 + 0.5 * pulse(t, this.T0 + 0.01, 0.1) + 0.3 * this.ctx.audio.hit('kick', t, 0.1));
-      G.seg2(a.x, a.y, b.x, b.y, 14 * (m.a ** 2 + m.b ** 2) ** 0.5, [LIN.signal[0] * 0.7 * I, LIN.signal[1] * 0.7 * I, LIN.signal[2] * 0.7 * I], 1);
+      G.seg2(a.x, a.y, b.x, b.y, 9 * (m.a ** 2 + m.b ** 2) ** 0.5, [LIN.signal[0] * 0.7 * I, LIN.signal[1] * 0.7 * I, LIN.signal[2] * 0.7 * I], 1);
     }
     // the razor blades: white-hot core, ember sheath
     for (const r of this.cutReal) {
