@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="../lib/shared.css">
+</head>
+<body>
+<div class="stage">
+  <canvas id="out" class="layer"></canvas>
+</div>
+
+<script type="module">
+import {
+  audioState, waitForFonts, clamp, lerp, invLerp, smoothstep,
+  easeOutExpo, easeOutCubic, easeInCubic, BEAT_PERIOD, BEAT_PHASE
+} from '../lib/engine.js';
+import { createFilmPost, createHiDPICanvas } from '../lib/film-post.js';
+import {
+  PAL, drawCadTitleBlock, drawPlateHud, drawDimLine,
+  drawSprocketRail, drawSlashedCaret, drawArchitecturalCaption
+} from '../lib/cad.js';
+
+const START_GLOBAL = 0.0;
+const DURATION = 15.006;
+
+const post = createFilmPost(document.getElementById('out'), 1920, 1080);
+const { canvas: src, ctx } = createHiDPICanvas(1920, 1080);
+
+const CLAPS = [
+  0.475, 0.944, 1.412, 1.881, 2.350, 2.818, 3.287,
+  4.225, 4.694, 5.162, 5.631, 6.100, 6.569, 7.037,
+  7.506, 7.975, 8.444, 8.912, 9.381, 9.850, 10.319
+];
+
+function clapImpulseAt(t) {
+  let best = 0;
+  for (let i = 0; i < CLAPS.length; i++) {
+    const dt = t - CLAPS[i];
+    if (dt >= 0 && dt < 0.40) best = Math.max(best, Math.exp(-dt * 12.0));
+  }
+  return best;
+}
+
+function drawDraftSpark(x, y, intensity = 1.0) {
+  ctx.save();
+  const g = ctx.createRadialGradient(x, y, 1, x, y, 52 * intensity);
+  g.addColorStop(0, '#FFFFFF');
+  g.addColorStop(0.25, PAL.ember);
+  g.addColorStop(0.55, 'rgba(255,74,110,0.45)');
+  g.addColorStop(1, 'rgba(255,74,110,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(x - 60, y - 60, 120, 120);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.beginPath(); ctx.arc(x, y, 3.5, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+
+function drawFrame(localT) {
+  const t = clamp(localT, 0, DURATION);
+  const gT = START_GLOBAL + t;
+  const audio = audioState(gT);
+
+  const W = 1920, H = 1080, cx = W / 2, cy = H / 2;
+  ctx.fillStyle = PAL.ink;
+  ctx.fillRect(0, 0, W, H);
+
+  const clap = clapImpulseAt(gT);
+  const riser = smoothstep(11.25, 14.98, gT);
+  const eighth = gT >= 11.20 ? audio.beat.eighthImpulse : 0;
+  const pulse = Math.max(clap, eighth * (0.4 + 0.6 * riser));
+
+  // 1. Subtle architectural blueprint grid & 35mm optical leader compass (awakens gradually!)
+  const leaderVis = smoothstep(0.35, 5.5, gT);
+  if (leaderVis > 0.01) {
+    ctx.save();
+    // Fine drafting grid
+    const ga = (0.04 + clap * 0.06 + riser * 0.10) * leaderVis;
+    ctx.strokeStyle = `rgba(238,233,223,${ga.toFixed(3)})`;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let x = 120; x < W; x += 120) { ctx.moveTo(x, 0); ctx.lineTo(x, H); }
+    for (let y = 120; y < H; y += 120) { ctx.moveTo(0, y); ctx.lineTo(W, y); }
+    ctx.stroke();
+
+    // 35mm Film Leader Optical Reticle Rings (Academy leader style!)
+    const ringA = (0.08 + clap * 0.22 + riser * 0.24) * leaderVis;
+    ctx.strokeStyle = `rgba(238,233,223,${ringA.toFixed(3)})`;
+    ctx.lineWidth = 1.2;
+    const rOuter = 310 + riser * 90;
+    ctx.beginPath(); ctx.arc(cx, cy, rOuter, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(cx, cy, rOuter * 0.72, 0, Math.PI * 2); ctx.stroke();
+
+    // Rotating film-leader radar sweep hand synced to 128 BPM!
+    const sweepAng = (gT / (BEAT_PERIOD * 4)) * Math.PI * 2 - Math.PI / 2;
+    ctx.strokeStyle = `rgba(255,74,110,${(0.28 + pulse * 0.62).toFixed(3)})`;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(cx + Math.cos(sweepAng) * rOuter, cy + Math.sin(sweepAng) * rOuter);
+    ctx.stroke();
+
+    // Degree tick marks around outer leader ring
+    ctx.strokeStyle = `rgba(156,151,143,${(0.22 * leaderVis + riser * 0.2).toFixed(3)})`;
+    for (let i = 0; i < 36; i++) {
+      const a = (i / 36) * Math.PI * 2;
+      const len = i % 3 === 0 ? 16 : 7;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * rOuter, cy + Math.sin(a) * rOuter);
+      ctx.lineTo(cx + Math.cos(a) * (rOuter - len), cy + Math.sin(a) * (rOuter - len));
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // 2. Top & bottom 35mm filmstrip sprockets emerging during the riser (10.5s+)
+  const sprocketP = smoothstep(10.5, 12.2, gT);
+  if (sprocketP > 0.01) {
+    ctx.save();
+    ctx.globalAlpha = sprocketP;
+    drawSprocketRail(ctx, 0, 34, gT * 180, 'rgba(156,151,143,0.38)');
+    drawSprocketRail(ctx, H - 34, 34, gT * 180, 'rgba(156,151,143,0.38)');
+    ctx.restore();
+  }
+
+  // 3. Architectural Cinema Frame Blueprint Construction Drawing (11.25 -> 15.006)
+  if (gT >= 11.20) {
+    const drawP = easeOutExpo(invLerp(11.25, 14.30, gT));
+    const fx = 240, fy = 155, fw = 1440, fh = 770;
+    const perim = 2 * (fw + fh);
+    const len = perim * drawP;
+
+    // Construct the outer cinema frame clockwise with a glowing coral drafting spark!
+    ctx.save();
+    ctx.strokeStyle = PAL.bone;
+    ctx.lineWidth = 2.0;
+    ctx.beginPath();
+    let rem = len, sx = fx, sy = fy;
+    ctx.moveTo(fx, fy);
+    const segs = [[fx + fw, fy, fw], [fx + fw, fy + fh, fh], [fx, fy + fh, fw], [fx, fy, fh]];
+    for (const [nx, ny, d] of segs) {
+      if (rem >= d) {
+        ctx.lineTo(nx, ny);
+        rem -= d; sx = nx; sy = ny;
+      } else {
+        const u = rem / d;
+        sx = lerp(sx, nx, u); sy = lerp(sy, ny, u);
+        ctx.lineTo(sx, sy);
+        break;
+      }
+    }
+    ctx.stroke();
+
+    // Inner rule-of-thirds & aspect diagonal construction lines
+    const innerP = smoothstep(12.1, 14.4, gT);
+    if (innerP > 0.01) {
+      ctx.strokeStyle = `rgba(156,151,143,${(0.28 * innerP).toFixed(3)})`;
+      ctx.lineWidth = 1;
+      ctx.setLineDash([6, 6]);
+      ctx.beginPath();
+      ctx.moveTo(fx, fy); ctx.lineTo(fx + fw, fy + fh);
+      ctx.moveTo(fx + fw, fy); ctx.lineTo(fx, fy + fh);
+      ctx.moveTo(fx + fw / 3, fy); ctx.lineTo(fx + fw / 3, fy + fh);
+      ctx.moveTo(fx + (2 * fw) / 3, fy); ctx.lineTo(fx + (2 * fw) / 3, fy + fh);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // CAD Dimension callouts around the constructed cinema gate
+      drawDimLine(ctx, fx, fy - 28, fx + fw, fy - 28, '1920 PX · 16:9 CINEMA GATE', 'rgba(238,233,223,0.55)');
+      drawDimLine(ctx, fx - 34, fy, fx - 34, fy + fh, '1080', 'rgba(238,233,223,0.55)');
+
+      // Live rhythmic drafting bars inside the gate
+      const bars = 44;
+      for (let i = 0; i < bars; i++) {
+        const u = i / (bars - 1);
+        const bh = 8 + (eighth * 56 + audio.drums * 72) * Math.sin(u * Math.PI) * riser * (0.55 + 0.45 * Math.abs(Math.sin(i * 1.9 + gT * 14)));
+        const bx = cx - 440 + u * 880;
+        ctx.fillStyle = Math.abs(u - 0.5) < 0.16 ? PAL.signal : 'rgba(238,233,223,0.48)';
+        ctx.fillRect(bx, cy + 250 - bh / 2, 3, bh);
+      }
+    }
+
+    if (drawP < 0.995) drawDraftSpark(sx, sy, 1.0 + eighth * 0.4);
+    ctx.restore();
+  }
+
+  // 4. Baseline & Slashed WanJu Caret + Quiet Archival Lyrics
+  const baseY = cy + 16;
+  const lineW = gT < 6.4 ? lerp(0, 140, clap) : lerp(920, 1440, riser);
+  if (lineW > 2) {
+    ctx.strokeStyle = `rgba(238,233,223,${(0.18 + pulse * 0.25).toFixed(3)})`;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(cx - lineW / 2, baseY); ctx.lineTo(cx + lineW / 2, baseY); ctx.stroke();
+  }
+
+  let caretX = cx;
+  let caretH = 44 + clap * 22;
+  let caretA = 0.28 + pulse * 0.72;
+
+  if (gT >= 6.45 && gT < 9.50) {
+    const out1 = 1 - smoothstep(8.75, 9.40, gT);
+    ctx.save();
+    ctx.globalAlpha = out1;
+    drawArchitecturalCaption(
+      ctx,
+      [['Nothing', 6.53], ['on', 6.99], ['the', 7.22], ['screen.', 7.48]],
+      gT, cx, baseY - 22,
+      { align: 'center', size: 74, poetic: true, accentWords: new Set(['screen.']) }
+    );
+    ctx.restore();
+    caretX = lerp(cx - 330, cx + 365, easeOutCubic(invLerp(6.50, 7.72, gT)));
+    caretH = 62;
+    caretA = out1 * (0.6 + clap * 0.4);
+  } else if (gT >= 10.68 && gT < 12.60) {
+    const out2 = 1 - smoothstep(12.02, 12.55, gT);
+    ctx.save();
+    ctx.globalAlpha = out2;
+    drawArchitecturalCaption(
+      ctx,
+      [['Not', 10.75], ['yet.', 11.06]],
+      gT, cx, baseY - 22,
+      { align: 'center', size: 96, italicWords: new Set(['yet.']), accentWords: new Set(['yet.']) }
+    );
+    ctx.restore();
+    caretX = lerp(cx - 190, cx + 215, easeOutExpo(invLerp(10.72, 11.35, gT)));
+    caretH = 88;
+    caretA = out2;
+  } else if (gT >= 12.60) {
+    // Center caret compresses into the horizontal baseline plotter spark ready for Verse 1!
+    const rush = easeInCubic(invLerp(14.45, 15.006, gT));
+    caretX = lerp(cx, 240, rush);
+    caretH = lerp(66, 10, rush);
+    drawDraftSpark(caretX, cy, 0.9 + rush * 0.8);
+  }
+
+  drawSlashedCaret(ctx, caretX, gT >= 6.45 && gT < 12.6 ? baseY - 46 : cy, caretH, caretA, true);
+
+  // Subtle CAD annotations once leader wakes up
+  if (gT >= 3.5) {
+    ctx.save();
+    ctx.globalAlpha = smoothstep(3.5, 5.2, gT);
+    drawPlateHud(ctx, gT, 'DWG 01 · LEADER', 'UNEXPOSED 35MM GATE · AWAITING FIRST LINE');
+    if (gT >= 11.5) {
+      ctx.globalAlpha = smoothstep(11.5, 12.6, gT);
+      drawCadTitleBlock(ctx, 'DWG 01', 'FRAME GATE', 'ASPECT 16:9 · 24/30 FPS', `IGNITION ${(riser * 100).toFixed(0)}%`);
+    }
+    ctx.restore();
+  }
+
+  // Unified 35mm Film Post-Process
+  post.render(src, gT, {
+    bloom: 0.58 + pulse * 0.25,
+    halation: 0.36 + riser * 0.18,
+    ca: 1.2 + riser * 0.8,
+    grain: 0.055,
+    vignette: 0.38,
+    flash: gT > 14.92 ? invLerp(14.92, 15.006, gT) * 0.35 : 0,
+  });
+}
+
+window.film = {
+  duration: DURATION,
+  ready: waitForFonts(),
+  frame(t) { drawFrame(t); }
+};
+waitForFonts().then(() => drawFrame(0));
+</script>
+</body>
+</html>

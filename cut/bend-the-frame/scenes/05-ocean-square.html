@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="../lib/shared.css">
+</head>
+<body>
+<div class="stage">
+  <canvas id="out" class="layer"></canvas>
+</div>
+
+<script type="module">
+import {
+  audioState, waitForFonts, clamp, lerp, invLerp,
+  easeOutExpo, hash1
+} from '../lib/engine.js';
+import { createFilmPost, createHiDPICanvas } from '../lib/film-post.js';
+import {
+  PAL, iso, drawIsoText, drawCadTitleBlock, drawPlateHud, drawDimLine
+} from '../lib/cad.js';
+
+const START_GLOBAL = 43.600;
+const DURATION = 2.050;
+
+const post = createFilmPost(document.getElementById('out'), 1920, 1080);
+const { canvas: src, ctx } = createHiDPICanvas(1920, 1080);
+
+const BUBBLES = [];
+for (let i = 0; i < 64; i++) {
+  BUBBLES.push({
+    x: hash1(i * 11.3), y: hash1(i * 7.7), z: hash1(i * 19.1),
+    r: 1.8 + hash1(i * 5.3) * 4.5, sp: 0.25 + hash1(i * 13.9) * 0.55,
+  });
+}
+
+function drawFrame(localT) {
+  const t = clamp(localT, 0, DURATION);
+  const gT = START_GLOBAL + t;
+  const audio = audioState(gT);
+
+  const W = 1920, H = 1080, cx = W / 2, cy = 620;
+  ctx.fillStyle = PAL.ink;
+  ctx.fillRect(0, 0, W, H);
+
+  ctx.strokeStyle = 'rgba(238,233,223,0.06)';
+  ctx.lineWidth = 1;
+  for (let k = -6; k <= 6; k++) {
+    const a1 = iso(k * 90, 0, -540, cx, cy + 120, 1.0), b1 = iso(k * 90, 0, 540, cx, cy + 120, 1.0);
+    const a2 = iso(-540, 0, k * 90, cx, cy + 120, 1.0), b2 = iso(540, 0, k * 90, cx, cy + 120, 1.0);
+    ctx.beginPath(); ctx.moveTo(a1.x, a1.y); ctx.lineTo(b1.x, b1.y);
+    ctx.moveTo(a2.x, a2.y); ctx.lineTo(b2.x, b2.y); ctx.stroke();
+  }
+
+  const bgGlow = ctx.createRadialGradient(cx, cy - 80, 60, cx, cy - 80, 540);
+  bgGlow.addColorStop(0, 'rgba(36, 180, 201, 0.22)');
+  bgGlow.addColorStop(0.55, 'rgba(18, 64, 98, 0.08)');
+  bgGlow.addColorStop(1, 'rgba(10, 10, 11, 0)');
+  ctx.fillStyle = bgGlow;
+  ctx.fillRect(0, 0, W, H);
+
+  const enterP = easeOutExpo(invLerp(43.60, 44.18, gT));
+  const sc = lerp(0.88, 1.08, enterP) + audio.kickHit * 0.018;
+  const S = 350;
+  const half = S / 2;
+  const P = (x, y, z) => iso(x, y, z, cx, cy + 120, sc);
+
+  const b000 = P(-half, 0, -half), b100 = P(half, 0, -half), b101 = P(half, 0, half), b001 = P(-half, 0, half);
+  const t000 = P(-half, S, -half), t100 = P(half, S, -half), t101 = P(half, S, half), t001 = P(-half, S, half);
+
+  ctx.strokeStyle = 'rgba(238,233,223,0.16)';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(b000.x, b000.y); ctx.lineTo(t000.x, t000.y);
+  ctx.moveTo(b000.x, b000.y); ctx.lineTo(b100.x, b100.y);
+  ctx.moveTo(b000.x, b000.y); ctx.lineTo(b001.x, b001.y);
+  ctx.stroke();
+
+  const waveY = (u, v) => {
+    const base = S * 0.64;
+    return base
+      + Math.sin(u * 6.4 + gT * 4.2 + v * 2.2) * 26
+      + Math.cos(v * 7.8 - gT * 3.5 + u * 3.1) * 18
+      + Math.sin((u + v) * 11.0 - gT * 6.0) * (10 + audio.kickHit * 14);
+  };
+
+  // Water volume faces
+  const N = 28;
+  const wLeftGrad = ctx.createLinearGradient(0, cy - 220, 0, cy + 260);
+  wLeftGrad.addColorStop(0, 'rgba(34, 152, 184, 0.86)');
+  wLeftGrad.addColorStop(0.55, 'rgba(13, 66, 102, 0.90)');
+  wLeftGrad.addColorStop(1, 'rgba(6, 26, 48, 0.96)');
+  ctx.fillStyle = wLeftGrad;
+  ctx.beginPath(); ctx.moveTo(b001.x, b001.y); ctx.lineTo(b101.x, b101.y);
+  for (let i = N; i >= 0; i--) { const u = i / N; const pt = P(lerp(-half, half, u), waveY(u, 1), half); ctx.lineTo(pt.x, pt.y); }
+  ctx.closePath(); ctx.fill();
+
+  const wRightGrad = ctx.createLinearGradient(0, cy - 220, 0, cy + 260);
+  wRightGrad.addColorStop(0, 'rgba(20, 114, 148, 0.86)');
+  wRightGrad.addColorStop(0.55, 'rgba(9, 46, 78, 0.92)');
+  wRightGrad.addColorStop(1, 'rgba(5, 19, 36, 0.98)');
+  ctx.fillStyle = wRightGrad;
+  ctx.beginPath(); ctx.moveTo(b100.x, b100.y); ctx.lineTo(b101.x, b101.y);
+  for (let i = N; i >= 0; i--) { const v = i / N; const pt = P(half, waveY(1, v), lerp(-half, half, v)); ctx.lineTo(pt.x, pt.y); }
+  ctx.closePath(); ctx.fill();
+
+  // Sculpted 3D top wave mesh
+  const M = 18;
+  for (let iz = 0; iz < M; iz++) {
+    for (let ix = 0; ix < M; ix++) {
+      const u0 = ix / M, u1 = (ix + 1) / M, v0 = iz / M, v1 = (iz + 1) / M;
+      const h00 = waveY(u0, v0), h10 = waveY(u1, v0), h11 = waveY(u1, v1), h01 = waveY(u0, v1);
+      const foam = clamp(((h00 + h10 + h11 + h01) * 0.25 - S * 0.64) / 36 + ((h10 - h00) + (h01 - h00)) * 0.025, 0, 1);
+      const q00 = P(lerp(-half, half, u0), h00, lerp(-half, half, v0));
+      const q10 = P(lerp(-half, half, u1), h10, lerp(-half, half, v0));
+      const q11 = P(lerp(-half, half, u1), h11, lerp(-half, half, v1));
+      const q01 = P(lerp(-half, half, u0), h01, lerp(-half, half, v1));
+      ctx.fillStyle = `rgba(${Math.round(lerp(18, 238, foam * 0.85))},${Math.round(lerp(96, 238, foam * 0.88))},${Math.round(lerp(138, 230, foam * 0.85))},0.88)`;
+      ctx.strokeStyle = foam > 0.55 ? 'rgba(238,233,223,0.75)' : 'rgba(60,228,245,0.22)';
+      ctx.lineWidth = foam > 0.55 ? 1.3 : 0.7;
+      ctx.beginPath(); ctx.moveTo(q00.x, q00.y); ctx.lineTo(q10.x, q10.y); ctx.lineTo(q11.x, q11.y); ctx.lineTo(q01.x, q01.y);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+    }
+  }
+
+  for (const bb of BUBBLES) {
+    const by = ((bb.y + (gT - 43.6) * bb.sp) % 0.60) * S;
+    const bp = P(lerp(-half + 20, half - 20, bb.x), by, lerp(-half + 20, half - 20, bb.z));
+    ctx.strokeStyle = 'rgba(238,233,223,0.48)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(bp.x, bp.y, bb.r, 0, Math.PI * 2); ctx.stroke();
+  }
+
+  // DIEGETIC SILK-SCREENED GLASS ETCHING DIRECTLY ON THE TWO FRONT ISOMETRIC AQUARIUM WALLS!
+  drawIsoText(ctx, 'PUT THE', 0, S * 0.42, half + 1, cx, cy + 120, sc, 'left', {
+    font: '700 34px "Archivo Narrow", sans-serif',
+    color: 'rgba(238,233,223,0.82)',
+    alpha: invLerp(43.60, 43.95, gT),
+  });
+  drawIsoText(ctx, 'OCEAN', 0, S * 0.24, half + 1, cx, cy + 120, sc, 'left', {
+    font: '900 72px "Archivo Narrow", sans-serif',
+    color: '#EEE9DF',
+    alpha: invLerp(44.02, 44.32, gT),
+  });
+  drawIsoText(ctx, 'IN A', half + 1, S * 0.42, 0, cx, cy + 120, sc, 'right', {
+    font: '700 34px "Archivo Narrow", sans-serif',
+    color: 'rgba(238,233,223,0.82)',
+    alpha: invLerp(44.55, 44.82, gT),
+  });
+  drawIsoText(ctx, 'SQUARE', half + 1, S * 0.24, 0, cx, cy + 120, sc, 'right', {
+    font: '900 70px "Archivo Narrow", sans-serif',
+    color: PAL.signal,
+    alpha: invLerp(44.96, 45.22, gT),
+  });
+
+  // Crisp Front Glass Cube Edges & Coral Clamps
+  ctx.strokeStyle = 'rgba(238,233,223,0.88)';
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.moveTo(t000.x, t000.y); ctx.lineTo(t100.x, t100.y); ctx.lineTo(t101.x, t101.y); ctx.lineTo(t001.x, t001.y); ctx.closePath();
+  ctx.moveTo(t001.x, t001.y); ctx.lineTo(b001.x, b001.y);
+  ctx.moveTo(t101.x, t101.y); ctx.lineTo(b101.x, b101.y);
+  ctx.moveTo(t100.x, t100.y); ctx.lineTo(b100.x, b100.y);
+  ctx.moveTo(b001.x, b001.y); ctx.lineTo(b101.x, b101.y); ctx.lineTo(b100.x, b100.y);
+  ctx.stroke();
+
+  const lockP = easeOutExpo(invLerp(44.96, 45.32, gT));
+  ctx.strokeStyle = PAL.signal; ctx.lineWidth = 3.2;
+  for (const cp of [t000, t100, t101, t001, b001, b101, b100]) {
+    const rr = lerp(18, 7, lockP);
+    ctx.strokeRect(cp.x - rr, cp.y - rr, rr * 2, rr * 2);
+  }
+
+  drawDimLine(ctx, b001.x - 56, t001.y, b001.x - 56, b001.y, '680 MM', 'rgba(238,233,223,0.52)');
+  drawDimLine(ctx, b100.x + 56, t100.y, b100.x + 56, b100.y, 'VOL 314L', 'rgba(255,74,110,0.72)');
+
+  drawPlateHud(ctx, gT, 'DWG 05 · FLUID SPECIMEN', 'BOUNDED 3D WAVE MESH · ETCHED GLASS VESSEL');
+  drawCadTitleBlock(ctx, 'DWG 05', 'OCEAN CUBE', 'MESH: 18×18 SPECULAR WAVE', 'CONTAINMENT LOCKED');
+
+  post.render(src, gT, {
+    bloom: 0.50 + audio.kickHit * 0.16,
+    halation: 0.28,
+    ca: 1.15,
+    grain: 0.050,
+    vignette: 0.30,
+  });
+}
+
+window.film = {
+  duration: DURATION,
+  ready: waitForFonts(),
+  frame(t) { drawFrame(t); }
+};
+waitForFonts().then(() => drawFrame(0));
+</script>
+</body>
+</html>

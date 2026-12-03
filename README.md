@@ -2,11 +2,13 @@
 
 按产品归档可运行的创作示例。示例优先保留各产品实际使用的开源引擎和工程结构，不把静态成品视频替代为软件功能。
 
-## 玩剧剪辑台
+## 玩剧剪辑（WanJu Cut）
 
-- [One Prompt](cut/one-prompt/README.md)：基于 OpenFilm `One Prompt` 的代码动画示例，沿用其网页片段、WebGL/Canvas 渲染和 `pdoom-video` 引擎；加入玩剧剪辑台识别色、剪辑语境读数和片尾标志。
+- [One Prompt](cut/one-prompt/README.md)：代码动画音乐短片示例，使用网页片段、WebGL/Canvas 渲染和 `pdoom-video` 引擎；加入玩剧剪辑识别色、剪辑语境读数和片尾标志。
 - 入口：[film.html](cut/one-prompt/film.html)
 - 来源、启动方式和逐项许可：[CREDITS.md](cut/one-prompt/CREDITS.md)
+- [Bend the Frame](cut/bend-the-frame/README.md)：用户提供的约 91.381 秒、10 幕 WanJu Cut 代码动画音乐短片，保留可复制编辑的原生工程与独立 1080p 在线成片。
+- 入口：[film.html](cut/bend-the-frame/film.html)；来源与许可：[CREDITS.md](cut/bend-the-frame/CREDITS.md)
 
 ## 许可
 

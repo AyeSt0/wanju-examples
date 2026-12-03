@@ -1,0 +1,370 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="../lib/shared.css">
+</head>
+<body>
+<div class="stage">
+  <canvas id="out" class="layer"></canvas>
+</div>
+
+<script type="module">
+import {
+  audioState, waitForFonts, clamp, lerp, invLerp,
+  easeOutExpo, easeInOutQuart, hash1
+} from '../lib/engine.js';
+import { createFilmPost, createHiDPICanvas } from '../lib/film-post.js';
+import {
+  PAL, iso, drawIsoBox, drawIsoText, drawCadTitleBlock, drawPlateHud, drawDimLine
+} from '../lib/cad.js';
+
+const START_GLOBAL = 50.650;
+const DURATION = 5.950;
+
+const post = createFilmPost(document.getElementById('out'), 1920, 1080);
+const { canvas: src, ctx } = createHiDPICanvas(1920, 1080);
+
+const OTHER_WORLD = [];
+for (let gx = -3; gx <= 3; gx++) {
+  for (let gz = -3; gz <= 3; gz++) {
+    const id = (gx + 4) * 11 + (gz + 4);
+    const isTower = Math.abs(gx) <= 1 && Math.abs(gz) <= 1;
+    OTHER_WORLD.push({
+      x: gx * 86, z: gz * 86,
+      w: 54 + hash1(id * 3.1) * 20, d: 54 + hash1(id * 5.7) * 20,
+      h: isTower ? (140 + hash1(id * 7.3) * 190) : (48 + hash1(id * 9.1) * 95),
+      depth: gx + gz, accent: hash1(id * 13.7) > 0.72,
+    });
+  }
+}
+OTHER_WORLD.sort((a, b) => a.depth - b.depth);
+
+// =========================================================================
+// PHASE A (50.65 - 52.72): WORDS SHEARED DIRECTLY ONTO THE 3D STAIR TREADS!
+// =========================================================================
+function renderStaircase(gT, audio) {
+  const W = 1920, H = 1080, cx = W / 2, cy = 805;
+  ctx.fillStyle = PAL.ink;
+  ctx.fillRect(0, 0, W, H);
+
+  const climbP = invLerp(50.65, 52.68, gT);
+
+  ctx.strokeStyle = 'rgba(238,233,223,0.06)';
+  ctx.lineWidth = 1;
+  for (let i = 0; i <= 7; i++) {
+    const y = 890 - i * 105;
+    ctx.beginPath(); ctx.moveTo(80, y); ctx.lineTo(W - 80, y); ctx.stroke();
+    ctx.fillStyle = 'rgba(156,151,143,0.52)';
+    ctx.font = '500 11px "IBM Plex Mono", monospace';
+    ctx.textAlign = 'left';
+    ctx.fillText(`+${(i * 2.0).toFixed(1)} M`, 86, y - 6);
+  }
+
+  ctx.strokeStyle = 'rgba(238,233,223,0.08)';
+  for (let k = -5; k <= 5; k++) {
+    const a1 = iso(k * 90, 0, -450, cx, cy + 90, 0.95), b1 = iso(k * 90, 0, 450, cx, cy + 90, 0.95);
+    const a2 = iso(-450, 0, k * 90, cx, cy + 90, 0.95), b2 = iso(450, 0, k * 90, cx, cy + 90, 0.95);
+    ctx.beginPath(); ctx.moveTo(a1.x, a1.y); ctx.lineTo(b1.x, b1.y);
+    ctx.moveTo(a2.x, a2.y); ctx.lineTo(b2.x, b2.y); ctx.stroke();
+  }
+
+  // Words painted right onto the cantilevered stair treads & hovering risers as each step builds!
+  const stepWords = {
+    3:  ['MAKE A',    50.85, PAL.bone],
+    7:  ['STAIRCASE', 51.25, PAL.signal],
+    12: ['OUT OF',    51.81, PAL.bone],
+    16: ['AIR',       52.20, PAL.signal],
+  };
+
+  const steps = 20;
+  const railPtsL = [];
+
+  for (let i = 0; i < steps; i++) {
+    const appear = easeOutExpo(invLerp(i * 0.042, i * 0.042 + 0.16, climbP));
+    if (appear <= 0.01) continue;
+
+    const sx = -420 + i * 44;
+    const sy = 50 + i * 32 - (1 - appear) * 70 + Math.sin(gT * 4 + i * 0.4) * 3;
+    const sz = 280 - i * 30;
+    const sw = 175, sh = 16, sd = 48;
+
+    const topL = iso(sx, sy + sh, sz + sd, cx, cy, 1.0);
+    const topR = iso(sx + sw, sy + sh, sz + sd, cx, cy, 1.0);
+    ctx.strokeStyle = `rgba(238,233,223,${(0.14 * appear).toFixed(3)})`;
+    ctx.lineWidth = 0.9;
+    ctx.beginPath(); ctx.moveTo(topL.x, topL.y); ctx.lineTo(topL.x, 40);
+    ctx.moveTo(topR.x, topR.y); ctx.lineTo(topR.x, 40); ctx.stroke();
+
+    ctx.save();
+    ctx.globalAlpha = appear;
+    drawIsoBox(ctx, sx, sy, sz, sw, sh, sd, cx, cy, 1.0, {
+      topFill: i % 4 === 0 ? '#2A181E' : '#1E1E24',
+      leftFill: '#141418', rightFill: '#0E0E12',
+      stroke: i % 3 === 0 ? PAL.signal : 'rgba(238,233,223,0.68)',
+      lineWidth: i % 3 === 0 ? 1.8 : 1.15,
+    });
+    ctx.restore();
+
+    const postL = iso(sx + 6, sy + sh + 56, sz + sd / 2, cx, cy, 1.0);
+    railPtsL.push(postL);
+    if (i % 3 === 0) {
+      const baseL = iso(sx + 6, sy + sh, sz + sd / 2, cx, cy, 1.0);
+      ctx.strokeStyle = 'rgba(255,74,110,0.55)'; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.moveTo(baseL.x, baseL.y); ctx.lineTo(postL.x, postL.y); ctx.stroke();
+    }
+  }
+
+  if (railPtsL.length > 1) {
+    ctx.strokeStyle = PAL.signal; ctx.lineWidth = 2.0;
+    ctx.beginPath();
+    railPtsL.forEach((p, idx) => idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y));
+    ctx.stroke();
+  }
+
+  // DIEGETIC ARCHITECTURAL ELEVATION LETTERING MOUNTED CLEANLY ALONG THE ASCENDING HANDRAIL!
+  for (const [idxStr, [wText, wt, col]] of Object.entries(stepWords)) {
+    const i = Number(idxStr);
+    const appear = easeOutExpo(invLerp(i * 0.042, i * 0.042 + 0.16, climbP));
+    const wp = invLerp(wt, wt + 0.16, gT);
+    if (appear > 0.05 && wp > 0) {
+      const sx = -420 + i * 44;
+      const sy = 50 + i * 32 + Math.sin(gT * 4 + i * 0.4) * 3;
+      const sz = 280 - i * 30;
+      drawIsoText(ctx, wText, sx + 40, sy + 96, sz + 24, cx, cy, 1.0, 'right', {
+        font: '900 58px "Archivo Narrow", sans-serif',
+        color: col,
+        alpha: clamp(wp * 2.5, 0, 1) * appear,
+      });
+    }
+  }
+
+  drawPlateHud(ctx, gT, 'DWG 07A · CANTILEVER STAIR', '20 SUSPENDED TREADS · DIEGETIC ELEVATION TYPE');
+  drawCadTitleBlock(ctx, 'DWG 07A', 'AIR STAIR', 'ELEVATION: 0.0 → +14.0M', 'ZERO SUPPORT');
+}
+
+// =========================================================================
+// PHASE B (52.72 - 54.55): WORDS EXPOSED INSIDE THE 12 STRETCHING 35MM FRAMES!
+// =========================================================================
+function renderStretchedSecond(gT, audio) {
+  const W = 1920, H = 1080, cx = W / 2, cy = H / 2;
+  ctx.fillStyle = PAL.ink;
+  ctx.fillRect(0, 0, W, H);
+
+  const stretchP = easeInOutQuart(invLerp(53.45, 54.48, gT));
+  const stripW = lerp(520, 1840, stretchP);
+  const stripH = 380;
+  const sx0 = cx - stripW / 2;
+  const sy0 = cy - stripH / 2;
+
+  ctx.strokeStyle = 'rgba(238,233,223,0.07)';
+  ctx.lineWidth = 1;
+  for (let x = 80; x <= 1840; x += 80) { ctx.beginPath(); ctx.moveTo(x, 120); ctx.lineTo(x, 960); ctx.stroke(); }
+
+  ctx.save();
+  ctx.fillStyle = '#131317';
+  ctx.strokeStyle = PAL.signal;
+  ctx.lineWidth = 2.6;
+  ctx.fillRect(sx0, sy0, stripW, stripH);
+  ctx.strokeRect(sx0, sy0, stripW, stripH);
+
+  ctx.beginPath(); ctx.rect(sx0, sy0, stripW, stripH); ctx.clip();
+
+  const holeCount = 32;
+  ctx.fillStyle = 'rgba(238,233,223,0.52)';
+  for (let i = 0; i < holeCount; i++) {
+    const hx = sx0 + (i + 0.5) * (stripW / holeCount);
+    ctx.fillRect(hx - 10, sy0 + 14, 20, 16);
+    ctx.fillRect(hx - 10, sy0 + stripH - 30, 20, 16);
+  }
+
+  // First 3 frames expose "TAKE / A / SECOND"; once "STRETCH IT WIDE" hits at 53.75s,
+  // ALL 12 STRETCHING FILM FRAMES SPELL OUT "S-T-R-E-T-C-H  I-T  W-I-D-E" ONE GIANT GLYPH PER FRAME!
+  const isStretchPhase = gT >= 53.75;
+  const frames = 12;
+  const fw = stripW / frames;
+  const stretchGlyphs = ['S', 'T', 'R', 'E', 'T', 'C', 'H', 'I', 'T', 'W', 'I', 'D'];
+  const stretchTimes  = [53.78, 53.81, 53.84, 53.87, 53.90, 53.93, 53.96, 54.04, 54.09, 54.20, 54.25, 54.30];
+  const takeCells = { 1: ['TAKE', 52.80, PAL.bone], 5: ['A', 52.95, PAL.ash], 9: ['SEC', 53.20, PAL.signal] };
+
+  for (let i = 0; i < frames; i++) {
+    const fx = sx0 + i * fw + 6;
+    const fy = sy0 + 48;
+    const iw = Math.max(8, fw - 12);
+    const ih = stripH - 96;
+    const isCoralCell = isStretchPhase ? (i >= 9) : (i >= 8);
+
+    ctx.fillStyle = isCoralCell ? 'rgba(255,74,110,0.16)' : 'rgba(238,233,223,0.04)';
+    ctx.strokeStyle = 'rgba(238,233,223,0.28)';
+    ctx.lineWidth = 1.2;
+    ctx.fillRect(fx, fy, iw, ih);
+    ctx.strokeRect(fx, fy, iw, ih);
+
+    // Mini waveform curve inside cell
+    if (iw > 28) {
+      ctx.strokeStyle = isCoralCell ? 'rgba(255,74,110,0.45)' : 'rgba(238,233,223,0.22)';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      const midY = fy + ih * 0.55;
+      for (let s = 0; s <= 10; s++) {
+        const u = s / 10;
+        const px = fx + 6 + u * (iw - 12);
+        const py = midY + Math.sin(u * 6.28 + i * 0.65 + gT * 8) * (ih * 0.20);
+        if (s === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+
+      // DIEGETIC EXPOSED LETTERING INSIDE EACH 35MM FRAME!
+      if (isStretchPhase) {
+        const gp = invLerp(stretchTimes[i], stretchTimes[i] + 0.12, gT);
+        if (gp > 0) {
+          ctx.save();
+          ctx.globalAlpha = clamp(gp * 3, 0, 1);
+          ctx.fillStyle = i >= 9 ? PAL.signal : (i >= 7 ? 'rgba(238,233,223,0.75)' : PAL.bone);
+          ctx.font = `900 ${Math.round(clamp(iw * 0.82, 48, 138))}px "Archivo Condensed", sans-serif`;
+          ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.fillText(i === 11 ? 'DE' : stretchGlyphs[i], fx + iw / 2, fy + ih * 0.48);
+          ctx.restore();
+        }
+      } else if (takeCells[i]) {
+        const [tw, wt, col] = takeCells[i];
+        const tp = invLerp(wt, wt + 0.14, gT);
+        if (tp > 0) {
+          ctx.save();
+          ctx.globalAlpha = clamp(tp * 3, 0, 1);
+          ctx.fillStyle = col;
+          ctx.font = `900 ${Math.round(clamp(iw * 0.52, 24, 52))}px "Archivo Condensed", sans-serif`;
+          ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.fillText(tw, fx + iw / 2, fy + ih * 0.48);
+          ctx.restore();
+        }
+      }
+
+      ctx.fillStyle = 'rgba(156,151,143,0.8)';
+      ctx.font = '500 10px "IBM Plex Mono", monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText(`+${String(Math.round((i / frames) * 1000)).padStart(3, '0')}ms`, fx + 6, fy + ih - 8);
+    }
+  }
+  ctx.restore();
+
+  drawDimLine(ctx, sx0, sy0 - 34, sx0 + stripW, sy0 - 34, `00:01.000 SECOND · DILATED ×${(1 + stretchP * 4.8).toFixed(1)} · 12 EXPOSED FRAMES`, PAL.signal);
+  drawPlateHud(ctx, gT, 'DWG 07B · TIME DILATION', '12-FRAME OPTICAL CELLULOID EXPANSION');
+  drawCadTitleBlock(ctx, 'DWG 07B', '1 SECOND', 'SPAN: 000ms → 1000ms', 'ELASTIC TIMELINE');
+}
+
+// =========================================================================
+// PHASE C (54.55 - 56.60): TORN BLUEPRINT REVEALS ISOMETRIC WORLD FLOOR TYPE!
+// =========================================================================
+function renderTornWorld(gT, audio) {
+  const W = 1920, H = 1080, cx = W / 2, cy = H / 2;
+  const openP = easeInOutQuart(invLerp(54.55, 56.45, gT));
+
+  const dayGrad = ctx.createLinearGradient(0, 0, 0, H);
+  dayGrad.addColorStop(0, '#F5F0E6');
+  dayGrad.addColorStop(0.55, '#E9E2D4');
+  dayGrad.addColorStop(1, '#DCD4C4');
+  ctx.fillStyle = dayGrad;
+  ctx.fillRect(0, 0, W, H);
+
+  ctx.save();
+  const sunG = ctx.createRadialGradient(cx, 320, 12, cx, 320, 420);
+  sunG.addColorStop(0, 'rgba(255, 74, 110, 0.34)');
+  sunG.addColorStop(0.45, 'rgba(240, 182, 77, 0.22)');
+  sunG.addColorStop(1, 'rgba(245, 240, 230, 0)');
+  ctx.fillStyle = sunG;
+  ctx.fillRect(0, 0, W, H);
+
+  const worldCy = 685 - openP * 32;
+
+  // DIEGETIC ISOMETRIC GROUND PLAZA LETTERING REVEALED INSIDE THE TEARING PORTAL!
+  drawIsoText(ctx, 'LET ANOTHER', -160, 0, 355, cx, worldCy, 1.02, 'topX', {
+    font: '900 72px "Archivo Narrow", sans-serif',
+    color: PAL.paperInk,
+    alpha: invLerp(54.58, 55.10, gT),
+  });
+  drawIsoText(ctx, 'WORLD INSIDE', 355, 0, -30, cx, worldCy, 1.02, 'topZ', {
+    font: '900 74px "Archivo Narrow", sans-serif',
+    color: PAL.signal,
+    alpha: invLerp(55.25, 55.95, gT),
+  });
+
+  for (const b of OTHER_WORLD) {
+    drawIsoBox(ctx, b.x, 0, b.z, b.w, b.h * (0.7 + openP * 0.35), b.d, cx, worldCy, 1.02, b.accent ? {
+      topFill: '#FF4A6E', leftFill: '#D93B5C', rightFill: '#B02A47',
+      stroke: 'rgba(23,22,21,0.48)', lineWidth: 1.2,
+    } : {
+      topFill: '#FAF7F0', leftFill: '#E6E0D3', rightFill: '#CFC8B8',
+      stroke: 'rgba(23,22,21,0.46)', lineWidth: 1.1,
+    });
+  }
+  ctx.restore();
+
+  // Jagged torn dark blueprint flaps peeling open on top!
+  const halfGap = lerp(4, 980, openP);
+  const drawTornEdgePoints = (side) => {
+    const pts = [];
+    for (let i = 0; i <= 28; i++) {
+      const u = i / 28;
+      const jag = (hash1(i * 19.7 + side * 7.1) - 0.5) * 44 * Math.sin(u * Math.PI);
+      const belly = Math.sin(u * Math.PI) * (halfGap * 0.92);
+      pts.push([cx + side * (belly + 18 * openP) + jag, u * H]);
+    }
+    return pts;
+  };
+
+  for (const side of [-1, 1]) {
+    const pts = drawTornEdgePoints(side);
+    ctx.save();
+    ctx.beginPath();
+    if (side === -1) { ctx.moveTo(0, 0); for (const [x, y] of pts) ctx.lineTo(x, y); ctx.lineTo(0, H); }
+    else { ctx.moveTo(W, 0); for (const [x, y] of pts) ctx.lineTo(x, y); ctx.lineTo(W, H); }
+    ctx.closePath();
+    ctx.fillStyle = PAL.ink;
+    ctx.fill();
+
+    ctx.save(); ctx.clip();
+    ctx.strokeStyle = 'rgba(238,233,223,0.08)'; ctx.lineWidth = 1;
+    for (let x = 120; x < W; x += 120) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+    for (let y = 120; y < H; y += 120) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+    ctx.restore();
+
+    ctx.strokeStyle = PAL.bone; ctx.lineWidth = 4;
+    ctx.beginPath(); pts.forEach(([x, y], idx) => idx === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)); ctx.stroke();
+    ctx.strokeStyle = PAL.signal; ctx.lineWidth = 1.8;
+    ctx.beginPath(); pts.forEach(([x, y], idx) => idx === 0 ? ctx.moveTo(x - side * 5, y) : ctx.lineTo(x - side * 5, y)); ctx.stroke();
+    ctx.restore();
+  }
+
+  drawPlateHud(ctx, gT, 'DWG 07C · PAPER TEAR PORTAL', 'DARKROOM SHEET → SUNLIT ISOMETRIC WORLD', openP > 0.72);
+  drawCadTitleBlock(ctx, 'DWG 07C', 'NEW WORLD', `APERTURE ${(openP * 100).toFixed(0)}% OPEN`, 'DIMENSION BREACH', openP > 0.72);
+}
+
+function drawFrame(localT) {
+  const t = clamp(localT, 0, DURATION);
+  const gT = START_GLOBAL + t;
+  const audio = audioState(gT);
+
+  const isDaylight = gT >= 55.5;
+  if (gT < 52.72) renderStaircase(gT, audio);
+  else if (gT < 54.55) renderStretchedSecond(gT, audio);
+  else renderTornWorld(gT, audio);
+
+  post.render(src, gT, {
+    bloom: isDaylight ? 0.26 : 0.52,
+    halation: isDaylight ? 0.14 : 0.32,
+    ca: 1.15,
+    grain: 0.050,
+    vignette: isDaylight ? 0.18 : 0.30,
+  });
+}
+
+window.film = {
+  duration: DURATION,
+  ready: waitForFonts(),
+  frame(t) { drawFrame(t); }
+};
+waitForFonts().then(() => drawFrame(0));
+</script>
+</body>
+</html>

@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="../lib/shared.css">
+</head>
+<body>
+<div class="stage">
+  <canvas id="out" class="layer"></canvas>
+</div>
+
+<script type="module">
+import {
+  audioState, waitForFonts, clamp, lerp, invLerp,
+  easeOutExpo, easeInOutQuart
+} from '../lib/engine.js';
+import { createFilmPost, createHiDPICanvas } from '../lib/film-post.js';
+import {
+  PAL, drawCadTitleBlock, drawPlateHud, drawSprocketRail, drawDimLine
+} from '../lib/cad.js';
+
+const START_GLOBAL = 24.381;
+const DURATION = 3.750;
+
+const post = createFilmPost(document.getElementById('out'), 1920, 1080);
+const { canvas: src, ctx } = createHiDPICanvas(1920, 1080);
+
+// Draw text curved directly around a mechanical lens barrel ring!
+function drawCurvedRingText(text, radius, startAngle, color, font, alpha = 1) {
+  if (alpha <= 0.01) return;
+  ctx.save();
+  ctx.globalAlpha = clamp(alpha, 0, 1);
+  ctx.font = font;
+  ctx.fillStyle = color;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const totalW = ctx.measureText(text).width;
+  const totalAng = totalW / radius;
+  let ang = startAngle - totalAng / 2;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    const cw = ctx.measureText(ch).width;
+    const midA = ang + (cw / 2) / radius;
+    ctx.save();
+    ctx.rotate(midA + Math.PI / 2);
+    ctx.fillText(ch, 0, -radius);
+    ctx.restore();
+    ang += cw / radius;
+  }
+  ctx.restore();
+}
+
+// 9-Blade Cinema Prime Lens with lyrics ENGRAVED ON THE ROTATING BARREL & PROJECTED INSIDE THE OPTICAL IRIS!
+function drawCinemaLens(cx, cy, rotAngle, irisOpen, lightMode, kick, gT) {
+  const fg = lightMode ? PAL.paperInk : PAL.bone;
+  const dim = lightMode ? 'rgba(23,22,21,0.34)' : 'rgba(238,233,223,0.28)';
+
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(rotAngle);
+
+  const R0 = 420 + kick * 12;
+  ctx.strokeStyle = fg;
+  ctx.lineWidth = 2.6;
+  ctx.beginPath(); ctx.arc(0, 0, R0, 0, Math.PI * 2); ctx.stroke();
+
+  // Knurled focus ring teeth
+  ctx.strokeStyle = dim;
+  ctx.lineWidth = 1.6;
+  for (let i = 0; i < 108; i++) {
+    const a = (i / 108) * Math.PI * 2;
+    const len = i % 9 === 0 ? 24 : 11;
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(a) * R0, Math.sin(a) * R0);
+    ctx.lineTo(Math.cos(a) * (R0 - len), Math.sin(a) * (R0 - len));
+    ctx.stroke();
+  }
+
+  // DIEGETIC LYRIC ENGRAVED RIGHT ON THE ROTATING PRIME LENS FOCUS RING!
+  const shiftA = invLerp(24.48, 24.95, gT);
+  const flipA  = invLerp(25.55, 25.95, gT);
+  drawCurvedRingText('SHIFT THE ANGLE  ·  35MM T1.4', R0 - 46, -Math.PI / 2, fg, '900 32px "Archivo Narrow", sans-serif', shiftA);
+  drawCurvedRingText('FLIP THE LIGHT  ·  WANJU OPTICS', R0 - 46, Math.PI / 2, PAL.signal, '900 32px "Archivo Narrow", sans-serif', Math.max(0.22, flipA));
+
+  // Inner optical mount ring
+  const R1 = 330, R2 = 288;
+  ctx.strokeStyle = PAL.signal;
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(0, 0, R1, 0, Math.PI * 2); ctx.stroke();
+
+  // 9-Blade Mechanical Iris Shutter
+  ctx.save();
+  ctx.beginPath(); ctx.arc(0, 0, R2, 0, Math.PI * 2); ctx.clip();
+  ctx.fillStyle = lightMode ? '#DCD7CB' : '#121216';
+  ctx.fillRect(-R2, -R2, R2 * 2, R2 * 2);
+
+  const blades = 9;
+  const apR = lerp(52, 220, irisOpen);
+  for (let i = 0; i < blades; i++) {
+    const a = (i / blades) * Math.PI * 2;
+    ctx.save();
+    ctx.rotate(a);
+    ctx.fillStyle = lightMode ? (i % 2 === 0 ? '#E8E3D7' : '#D5CFC2') : (i % 2 === 0 ? '#18181D' : '#121216');
+    ctx.strokeStyle = lightMode ? 'rgba(23,22,21,0.62)' : 'rgba(238,233,223,0.45)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(apR, -12); ctx.lineTo(R2 + 40, -160);
+    ctx.lineTo(R2 + 40, 160); ctx.lineTo(apR, 96);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.restore();
+  }
+
+  // Optical glass coating inside open aperture
+  const glassG = ctx.createRadialGradient(-apR * 0.25, -apR * 0.25, 4, 0, 0, apR * 1.15);
+  glassG.addColorStop(0, lightMode ? 'rgba(255,74,110,0.34)' : 'rgba(255,143,165,0.40)');
+  glassG.addColorStop(0.5, lightMode ? 'rgba(23,22,21,0.16)' : 'rgba(43,107,255,0.22)');
+  glassG.addColorStop(1, lightMode ? 'rgba(23,22,21,0.88)' : 'rgba(5,5,7,0.96)');
+  ctx.fillStyle = glassG;
+  ctx.beginPath(); ctx.arc(0, 0, apR, 0, Math.PI * 2); ctx.fill();
+
+  // Counter-rotate inside the optical glass to project crisp viewfinder reticle + active word INSIDE the lens!
+  ctx.rotate(-rotAngle);
+  ctx.fillStyle = gT >= 25.55 ? PAL.signal : PAL.bone;
+  ctx.font = '900 54px "Archivo Narrow", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const lensWord = gT >= 26.00 ? 'LIGHT' : (gT >= 25.55 ? 'FLIP' : (gT >= 24.84 ? 'ANGLE' : 'SHIFT'));
+  ctx.fillText(lensWord, 0, 0);
+  ctx.restore();
+
+  ctx.restore();
+}
+
+function drawFrame(localT) {
+  const t = clamp(localT, 0, DURATION);
+  const gT = START_GLOBAL + t;
+  const audio = audioState(gT);
+
+  const W = 1920, H = 1080, cx = W / 2, cy = H / 2;
+
+  if (gT < 26.256) {
+    const shiftP = easeInOutQuart(invLerp(24.42, 25.45, gT));
+    const invert = (gT >= 25.55 && gT < 25.75) || (gT >= 26.00);
+    ctx.fillStyle = invert ? PAL.paper : PAL.ink;
+    ctx.fillRect(0, 0, W, H);
+
+    // Tilting perspective viewfinder grid
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(lerp(0, -0.22, shiftP) + (gT >= 25.55 ? 0.16 : 0));
+    ctx.strokeStyle = invert ? 'rgba(23,22,21,0.12)' : 'rgba(238,233,223,0.10)';
+    ctx.lineWidth = 1;
+    for (let x = -1100; x <= 1100; x += 110) { ctx.beginPath(); ctx.moveTo(x, -700); ctx.lineTo(x, 700); ctx.stroke(); }
+    for (let y = -700; y <= 700; y += 110) { ctx.beginPath(); ctx.moveTo(-1100, y); ctx.lineTo(1100, y); ctx.stroke(); }
+    ctx.restore();
+
+    // Centered Hero Mechanical Prime Lens (the typography IS engraved onto its barrel & iris!)
+    const lensRot = lerp(-0.35, 0.55, shiftP) + (gT >= 25.55 ? 0.42 : 0);
+    const irisOpen = invert ? 0.88 : lerp(0.36, 0.78, shiftP);
+    drawCinemaLens(cx, cy, lensRot, irisOpen, invert, audio.kickHit, gT);
+
+    drawDimLine(ctx, cx - 440, 120, cx + 440, 120, 'Ø 840 MM · 9-BLADE CINEMA PRIME', invert ? 'rgba(23,22,21,0.52)' : 'rgba(156,151,143,0.62)');
+    drawPlateHud(ctx, gT, 'DWG 03A · OPTICS & KEY', invert ? 'KEY LIGHT: DAYLIGHT 5600K' : 'KEY LIGHT: TUNGSTEN DARKROOM', invert);
+    drawCadTitleBlock(ctx, 'DWG 03A', 'PRIME LENS', '9-BLADE IRIS · T1.4', invert ? 'POLARITY: PAPER' : 'POLARITY: INK', invert);
+
+    post.render(src, gT, {
+      bloom: invert ? 0.24 : 0.58,
+      halation: invert ? 0.14 : 0.34,
+      ca: 1.25,
+      grain: 0.052,
+      vignette: invert ? 0.16 : 0.34,
+    });
+  } else {
+    // PHASE 2 (26.256 - 28.131): 35MM FILM GUILLOTINE SPLICER BISECTING BOTH LENS & PRINTED TITLE!
+    ctx.fillStyle = PAL.ink;
+    ctx.fillRect(0, 0, W, H);
+
+    const isFrozen = gT >= 27.74;
+    const mT = isFrozen ? 27.74 : gT;
+    const splitP = easeOutExpo(invLerp(26.48, 27.68, mT));
+    const gap = lerp(0, 52, splitP);
+    const shear = lerp(0, 58, splitP);
+    const yL = H * 0.55, yR = H * 0.45;
+
+    const drawBisectedPlate = (isTop) => {
+      ctx.save();
+      ctx.beginPath();
+      if (isTop) { ctx.moveTo(0, 0); ctx.lineTo(W, 0); ctx.lineTo(W, yR - gap); ctx.lineTo(0, yL - gap); }
+      else { ctx.moveTo(0, yL + gap); ctx.lineTo(W, yR + gap); ctx.lineTo(W, H); ctx.lineTo(0, H); }
+      ctx.closePath(); ctx.clip();
+
+      ctx.translate(isTop ? -shear : shear, isTop ? -gap : gap);
+      ctx.fillStyle = isTop ? PAL.paper : PAL.ink;
+      ctx.fillRect(-120, 0, W + 240, H);
+      drawCinemaLens(cx, cy, 0.95, 0.85, isTop, 0, mT);
+
+      // Printed film-gate stamp literally sliced cleanly down its equator by the guillotine!
+      const words = [['SPLIT', 26.48, PAL.signal], ['THE', 26.95, isTop ? PAL.paperInk : PAL.bone], ['SILENCE', 27.20, isTop ? PAL.paperInk : PAL.bone], ['UP', 27.70, PAL.signal]];
+      ctx.font = '900 168px "Archivo Condensed", sans-serif';
+      const widths = words.map(([w]) => ctx.measureText(w).width);
+      const total = widths.reduce((a, b) => a + b, 0) + 34 * 3;
+      let wx = cx - total / 2;
+      ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      words.forEach(([w, wt, col], idx) => {
+        if (mT >= wt) {
+          ctx.fillStyle = col;
+          ctx.fillText(w, wx, cy);
+        }
+        wx += widths[idx] + 34;
+      });
+
+      if (isTop) {
+        drawSprocketRail(ctx, 0, 34, mT * 120, 'rgba(23,22,21,0.35)');
+        drawPlateHud(ctx, mT, 'DWG 03B · GUILLOTINE SPLICE', '35MM FILM CUTTER · SILENCE GAP', true);
+      } else {
+        drawSprocketRail(ctx, H - 34, 34, -mT * 120, 'rgba(238,233,223,0.35)');
+        drawCadTitleBlock(ctx, 'DWG 03B', 'SPLICE HOLD', 'TRACKS: SILENCED', isFrozen ? 'FREEZE LOCK 0.40s' : 'RAZOR CUTTING');
+      }
+      ctx.restore();
+    };
+
+    drawBisectedPlate(true);
+    drawBisectedPlate(false);
+
+    const beamP = easeOutExpo(invLerp(26.44, 26.64, gT));
+    ctx.strokeStyle = PAL.signal;
+    ctx.lineWidth = isFrozen ? 4 : 2.8;
+    ctx.beginPath();
+    ctx.moveTo(0, yL - gap); ctx.lineTo(W * beamP, lerp(yL, yR, beamP) - gap);
+    ctx.moveTo(0, yL + gap); ctx.lineTo(W * beamP, lerp(yL, yR, beamP) + gap);
+    ctx.stroke();
+
+    if (splitP > 0.25) {
+      ctx.strokeStyle = 'rgba(238,233,223,0.5)'; ctx.lineWidth = 1.2;
+      for (let i = 0; i <= 48; i++) {
+        const u = i / 48;
+        const rx = u * W, ry = lerp(yL, yR, u);
+        const h = i % 4 === 0 ? 16 : 7;
+        ctx.beginPath(); ctx.moveTo(rx, ry - h); ctx.lineTo(rx, ry + h); ctx.stroke();
+      }
+    }
+
+    post.render(src, gT, {
+      bloom: isFrozen ? 0.65 : 0.48,
+      halation: 0.38,
+      ca: isFrozen ? 1.6 : 1.15,
+      grain: 0.055,
+      vignette: 0.30,
+    });
+  }
+}
+
+window.film = {
+  duration: DURATION,
+  ready: waitForFonts(),
+  frame(t) { drawFrame(t); }
+};
+waitForFonts().then(() => drawFrame(0));
+</script>
+</body>
+</html>

@@ -1,0 +1,144 @@
+@font-face {
+  font-family: 'Archivo';
+  font-style: normal;
+  font-weight: 400 900;
+  font-stretch: 100%;
+  font-display: block;
+  src: url('./fonts/archivo-vf.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Archivo Narrow';
+  font-style: normal;
+  font-weight: 400 900;
+  font-stretch: 86%;
+  font-display: block;
+  src: url('./fonts/archivo-vf.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Archivo Condensed';
+  font-style: normal;
+  font-weight: 600 900;
+  font-stretch: 72%;
+  font-display: block;
+  src: url('./fonts/archivo-vf.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Cormorant Garamond';
+  font-style: italic;
+  font-weight: 400 600;
+  font-display: block;
+  src: url('./fonts/cormorant-italic.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'IBM Plex Mono';
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+  src: url('./fonts/ibm-plex-mono-400.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'IBM Plex Mono';
+  font-style: normal;
+  font-weight: 500;
+  font-display: block;
+  src: url('./fonts/ibm-plex-mono-500.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'IBM Plex Mono';
+  font-style: normal;
+  font-weight: 600;
+  font-display: block;
+  src: url('./fonts/ibm-plex-mono-600.woff2') format('woff2');
+}
+
+:root {
+  --bg: #0A0A0B;
+  --fg: #EEE9DF;
+  --brand: #FF4A6E;
+  --brand-soft: rgba(255, 74, 110, 0.18);
+  --brand-glow: rgba(255, 74, 110, 0.6);
+  --muted: rgba(238, 233, 223, 0.48);
+  --hairline: rgba(238, 233, 223, 0.14);
+  --font-avant: 'Archivo Narrow', 'Archivo', sans-serif;
+  --font-display: 'Archivo Narrow', 'Archivo', sans-serif;
+  --font-wide: 'Archivo', sans-serif;
+  --font-cond: 'Archivo Condensed', 'Archivo Narrow', sans-serif;
+  --font-serif: 'Cormorant Garamond', Georgia, serif;
+  --font-mono: 'IBM Plex Mono', 'Consolas', monospace;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body {
+  width: 1920px;
+  height: 1080px;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-display);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: geometricPrecision;
+  user-select: none;
+}
+
+.stage {
+  position: relative;
+  width: 1920px;
+  height: 1080px;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+canvas.layer {
+  position: absolute;
+  inset: 0;
+  width: 1920px;
+  height: 1080px;
+  display: block;
+}
+
+.dom-layer {
+  position: absolute;
+  inset: 0;
+  width: 1920px;
+  height: 1080px;
+  pointer-events: none;
+}
+
+.hud-corner {
+  position: absolute;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(238, 233, 223, 0.48);
+  font-variant-numeric: tabular-nums;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.hud-tl { top: 36px; left: 46px; }
+.hud-tr { top: 36px; right: 46px; }
+.hud-bl { bottom: 36px; left: 46px; }
+.hud-br { bottom: 36px; right: 46px; }
+
+.hud-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--brand);
+  box-shadow: 0 0 12px var(--brand);
+}
+
+.brand-accent { color: var(--brand); }

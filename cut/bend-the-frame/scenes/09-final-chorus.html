@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="../lib/shared.css">
+</head>
+<body>
+<div class="stage">
+  <canvas id="out" class="layer"></canvas>
+</div>
+
+<script type="module">
+import {
+  audioState, waitForFonts, clamp, lerp, invLerp, smoothstep,
+  easeOutExpo, easeInOutQuart, hash1
+} from '../lib/engine.js';
+import { createFilmPost, createHiDPICanvas } from '../lib/film-post.js';
+import {
+  PAL, iso, drawIsoBox, drawCadTitleBlock, drawPlateHud,
+  drawSprocketRail, drawArchitecturalCaption
+} from '../lib/cad.js';
+
+const START_GLOBAL = 71.200;
+const DURATION = 15.450;
+
+const post = createFilmPost(document.getElementById('out'), 1920, 1080);
+const { canvas: src, ctx } = createHiDPICanvas(1920, 1080);
+
+// 210-BUILDING DENSE ISOMETRIC PREMIERE METROPOLIS (inspired by One Prompt DWG 16 · PREMIERE!)
+const METRO = [];
+const N = 15;
+for (let gx = 0; gx < N; gx++) {
+  for (let gz = 0; gz < N; gz++) {
+    const id = gx * N + gz;
+    const dx = gx - 7, dz = gz - 7;
+    const dist = Math.hypot(dx, dz);
+    if (dist > 7.6 && hash1(id * 2.9) > 0.3) continue;
+    const isPalace = (gx === 7 && gz === 7);
+    const isTower = (!isPalace) && (
+      (gx === 9 && gz === 6) || (gx === 5 && gz === 6) || (gx === 8 && gz === 4) || (gx === 6 && gz === 9)
+    );
+    const w = isPalace ? 72 : (30 + hash1(id * 7.1) * 28);
+    const d = isPalace ? 72 : (30 + hash1(id * 11.3) * 28);
+    const h = isPalace
+      ? 92
+      : (isTower
+        ? 250 + hash1(id * 5.3) * 145
+        : (26 + Math.pow(hash1(id * 13.7), 1.8) * 175) * clamp(1.18 - dist * 0.09, 0.25, 1.15));
+    METRO.push({
+      x: dx * 66 + (hash1(id * 3.3) - 0.5) * 8,
+      z: dz * 66 + (hash1(id * 4.7) - 0.5) * 8,
+      w, d, h,
+      depth: gx + gz,
+      seed: hash1(id * 19.7),
+      isPalace,
+      isTower,
+      colorIdx: id % 4,
+    });
+  }
+}
+METRO.sort((a, b) => a.depth - b.depth);
+
+const TECH_C = [
+  ['#FF4A6E', '#C43252', '#8C1F38'],
+  ['#F0B64D', '#C98E2C', '#96651A'],
+  ['#24B4C9', '#168599', '#0E5C6B'],
+  ['#EEE9DF', '#C9C3B6', '#9C968A'],
+];
+
+// Beat-triggered CAD Vector Fireworks (like look-stage3.jpg: No. 04 PEONY · 8 IN!)
+const FIREWORKS = [
+  { t0: 71.25, x: 420,  y: 350, r: 155, rays: 36, label: 'No. 01', spec: 'CORAL PEONY · 8 IN', col: PAL.signal },
+  { t0: 72.25, x: 1480, y: 275, r: 195, rays: 48, label: 'No. 02', spec: 'CORAL PEONY · 8 IN', col: PAL.signal },
+  { t0: 72.45, x: 310,  y: 430, r: 150, rays: 38, label: 'No. 03', spec: 'BONE WILLOW · 6 IN', col: PAL.bone },
+  { t0: 73.13, x: 1380, y: 310, r: 180, rays: 44, label: 'No. 04', spec: 'BONE WILLOW · 6 IN', col: PAL.bone },
+  { t0: 75.00, x: 1180, y: 260, r: 165, rays: 40, label: 'No. 05', spec: 'GOLD CHRYS · 8 IN', col: PAL.gold },
+  { t0: 76.88, x: 560,  y: 280, r: 150, rays: 32, label: 'No. 06', spec: 'CORAL RING · 6 IN', col: PAL.signal },
+  { t0: 78.75, x: 1540, y: 370, r: 170, rays: 42, label: 'No. 07', spec: 'PEONY · 8 IN', col: PAL.ember },
+  { t0: 80.63, x: 340,  y: 310, r: 195, rays: 48, label: 'No. 08', spec: 'IGNITION · 10 IN', col: PAL.signal },
+  { t0: 82.50, x: 1360, y: 265, r: 185, rays: 44, label: 'No. 09', spec: 'PRISM BURST · 8 IN', col: PAL.cyan },
+  { t0: 84.38, x: 960,  y: 245, r: 220, rays: 56, label: 'No. 10', spec: 'FINALE · 12 IN', col: PAL.signal },
+  { t0: 84.85, x: 520,  y: 295, r: 175, rays: 40, label: 'No. 11', spec: 'SALVO L · 8 IN', col: PAL.bone },
+  { t0: 85.32, x: 1400, y: 295, r: 175, rays: 40, label: 'No. 12', spec: 'SALVO R · 8 IN', col: PAL.gold },
+];
+
+function drawVectorFirework(fw, gT, lightMode) {
+  const dt = gT - fw.t0;
+  if (dt < 0 || dt > 2.15) return;
+  const p = easeOutExpo(invLerp(0, 0.72, dt));
+  const fade = 1 - smoothstep(0.95, 2.10, dt);
+
+  ctx.save();
+  ctx.globalAlpha = fade;
+
+  // Dotted outer shell calibration ring
+  ctx.strokeStyle = lightMode ? 'rgba(23,22,21,0.22)' : 'rgba(238,233,223,0.20)';
+  ctx.lineWidth = 1;
+  ctx.setLineDash([4, 6]);
+  ctx.beginPath(); ctx.arc(fw.x, fw.y, fw.r * p * 1.15, 0, Math.PI * 2); ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Radial CAD burst streaks with slight gravity droop
+  const droop = dt * dt * 28;
+  for (let i = 0; i < fw.rays; i++) {
+    const a = (i / fw.rays) * Math.PI * 2 + (hash1(i * 11.7) - 0.5) * 0.08;
+    const lenMul = 0.62 + hash1(i * 5.9) * 0.52;
+    const r0 = fw.r * Math.max(0, p - 0.34) * lenMul;
+    const r1 = fw.r * p * lenMul;
+    const x0 = fw.x + Math.cos(a) * r0, y0 = fw.y + Math.sin(a) * r0 + droop * 0.4;
+    const x1 = fw.x + Math.cos(a) * r1, y1 = fw.y + Math.sin(a) * r1 + droop;
+
+    ctx.strokeStyle = i % 3 === 0 ? (lightMode ? PAL.paperInk : PAL.bone) : fw.col;
+    ctx.lineWidth = i % 4 === 0 ? 2.2 : 1.3;
+    ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+  }
+
+  // Technical shell drafting label right beside the explosion!
+  ctx.fillStyle = lightMode ? PAL.paperInk : PAL.bone;
+  ctx.font = '700 12px "IBM Plex Mono", monospace';
+  ctx.textAlign = 'left';
+  ctx.fillText(fw.label, fw.x + fw.r * 0.48, fw.y + 8);
+  ctx.fillStyle = lightMode ? 'rgba(23,22,21,0.62)' : 'rgba(156,151,143,0.85)';
+  ctx.font = '500 10px "IBM Plex Mono", monospace';
+  ctx.fillText(fw.spec, fw.x + fw.r * 0.48, fw.y + 24);
+  ctx.restore();
+}
+
+function drawSearchlights(cx, palaceY, gT, kick, lightMode) {
+  const beams = [-0.52, -0.26, -0.08, 0.14, 0.34, 0.55];
+  ctx.save();
+  for (let i = 0; i < beams.length; i++) {
+    const sway = Math.sin(gT * (1.2 + i * 0.25) + i * 1.4) * 0.18;
+    const ang = -Math.PI / 2 + beams[i] + sway;
+    const len = 1180;
+    const spread = 0.036 + kick * 0.012;
+    const bx1 = cx + Math.cos(ang - spread) * len, by1 = palaceY + Math.sin(ang - spread) * len;
+    const bx2 = cx + Math.cos(ang + spread) * len, by2 = palaceY + Math.sin(ang + spread) * len;
+
+    // Translucent volumetric beam + architectural hatched cross-ribs (signature look-stage3.jpg detail!)
+    const g = ctx.createLinearGradient(cx, palaceY, (bx1 + bx2) / 2, (by1 + by2) / 2);
+    const colRgb = i % 2 === 0 ? '255,74,110' : (lightMode ? '23,22,21' : '238,233,223');
+    g.addColorStop(0, `rgba(${colRgb}, ${lightMode ? 0.16 : 0.24})`);
+    g.addColorStop(0.65, `rgba(${colRgb}, 0.05)`);
+    g.addColorStop(1, `rgba(${colRgb}, 0)`);
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.moveTo(cx, palaceY); ctx.lineTo(bx1, by1); ctx.lineTo(bx2, by2); ctx.closePath(); ctx.fill();
+
+    // Fine architectural ladder lines inside the searchlight cone!
+    ctx.strokeStyle = `rgba(${colRgb}, ${lightMode ? 0.18 : 0.22})`;
+    ctx.lineWidth = 0.9;
+    ctx.beginPath(); ctx.moveTo(cx, palaceY); ctx.lineTo(bx1, by1); ctx.moveTo(cx, palaceY); ctx.lineTo(bx2, by2); ctx.stroke();
+    for (let r = 120; r < 950; r += 36) {
+      const rx1 = cx + Math.cos(ang - spread) * r, ry1 = palaceY + Math.sin(ang - spread) * r;
+      const rx2 = cx + Math.cos(ang + spread) * r, ry2 = palaceY + Math.sin(ang + spread) * r;
+      ctx.beginPath(); ctx.moveTo(rx1, ry1); ctx.lineTo(rx2, ry2); ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
+function drawFrame(localT) {
+  const t = clamp(localT, 0, DURATION);
+  const gT = START_GLOBAL + t;
+  const audio = audioState(gT);
+
+  const W = 1920, H = 1080, cx = W / 2, cy = 790;
+  const inGravity = gT >= 78.68 && gT < 80.52;
+  const inTechnicolor = gT >= 82.48;
+  const brakeP = smoothstep(85.79, 86.65, gT);
+
+  // Beat-locked editorial daylight paper flash cuts!
+  let invert = false;
+  if (gT >= 72.18 && gT < 72.36) invert = true;
+  if (gT >= 75.85 && gT < 77.22) invert = (audio.beat.index % 2 === 1);
+  if (gT >= 83.75 && gT < 84.18) invert = true;
+
+  ctx.fillStyle = invert ? PAL.paper : PAL.ink;
+  ctx.fillRect(0, 0, W, H);
+
+  // 1. Sweeping Architectural Searchlights rising from the central WanJu Cut Picture Palace!
+  const palacePt = iso(36, 92, 36, cx, cy, 0.96);
+  drawSearchlights(palacePt.x, palacePt.y, gT, audio.kickHit, invert);
+
+  // 2. Beat-synced CAD Vector Fireworks exploding in the night sky!
+  for (const fw of FIREWORKS) drawVectorFirework(fw, gT, invert);
+
+  // 3. 210-BUILDING DENSE ISOMETRIC PREMIERE METROPOLIS!
+  const gravLift = inGravity ? easeInOutQuart(invLerp(78.75, 79.85, gT)) : 0;
+  const winDensity = 0.24 + audio.kickHit * 0.26;
+  const colorRad = inTechnicolor ? easeOutExpo(invLerp(82.48, 84.60, gT)) * 1250 : 0;
+
+  for (const b of METRO) {
+    const liftY = gravLift * (60 + b.seed * 190);
+    const pt = iso(b.x + b.w / 2, 0, b.z + b.d / 2, cx, cy, 0.96);
+    const colored = colorRad > 0 && Math.hypot(pt.x - cx, (pt.y - cy) * 1.8) < colorRad;
+    const tc = TECH_C[b.colorIdx];
+
+    let opts;
+    if (b.isPalace) {
+      opts = {
+        topFill: PAL.signal, leftFill: '#B82B4B', rightFill: '#851C34',
+        stroke: PAL.bone, lineWidth: 1.8,
+        windows: 0.65, winSeed: 99, winColor: '#FFFFFF', accentWin: PAL.gold,
+      };
+    } else if (colored) {
+      opts = {
+        topFill: tc[0], leftFill: tc[1], rightFill: tc[2],
+        stroke: invert ? 'rgba(23,22,21,0.45)' : 'rgba(238,233,223,0.35)', lineWidth: 1.0,
+        windows: 0.28, winSeed: b.seed, winColor: '#FFFFFF', accentWin: PAL.ink,
+      };
+    } else if (invert) {
+      opts = {
+        topFill: '#F4F0E7', leftFill: '#E1DBD0', rightFill: '#CEC7B8',
+        stroke: 'rgba(23,22,21,0.48)', lineWidth: 0.95,
+        windows: b.isTower ? 0.35 : 0.12, winSeed: b.seed, winColor: PAL.paperInk, accentWin: PAL.signal,
+      };
+    } else {
+      opts = {
+        topFill: b.isTower ? '#1D1C22' : '#131317',
+        leftFill: '#0F0F13', rightFill: '#0A0A0D',
+        stroke: b.isTower ? 'rgba(238,233,223,0.44)' : 'rgba(238,233,223,0.22)',
+        lineWidth: b.isTower ? 1.25 : 0.85,
+        windows: b.isTower ? winDensity * 1.45 : winDensity * 0.72,
+        winSeed: b.seed,
+        winColor: 'rgba(238,233,223,0.85)',
+        accentWin: PAL.signal,
+      };
+    }
+
+    drawIsoBox(ctx, b.x, liftY, b.z, b.w, b.h * (1 + audio.kickHit * 0.04), b.d, cx, cy, 0.96, opts);
+  }
+
+  // Glowing premiere beacon & architectural callout over the central WanJu Cut Picture Palace!
+  ctx.save();
+  const bGlow = ctx.createRadialGradient(palacePt.x, palacePt.y, 2, palacePt.x, palacePt.y, 70 + audio.kickHit * 35);
+  bGlow.addColorStop(0, '#FFFFFF');
+  bGlow.addColorStop(0.28, PAL.signal);
+  bGlow.addColorStop(1, 'rgba(255,74,110,0)');
+  ctx.fillStyle = bGlow;
+  ctx.fillRect(palacePt.x - 110, palacePt.y - 110, 220, 220);
+
+  ctx.fillStyle = invert ? PAL.paperInk : PAL.bone;
+  ctx.font = '700 13px "IBM Plex Mono", monospace';
+  ctx.textAlign = 'left';
+  ctx.fillText('WANJU CUT PALACE', palacePt.x + 158, palacePt.y - 44);
+  ctx.fillStyle = PAL.signal;
+  ctx.font = '500 11px "IBM Plex Mono", monospace';
+  ctx.fillText('NOW SHOWING: BEND THE FRAME · 128 BPM', palacePt.x + 158, palacePt.y - 26);
+  ctx.restore();
+
+  // 4. MONUMENTAL UNIFIED POSTER HEADLINE IN UPPER SKY (Archivo Narrow 900 — pure One Prompt authority!)
+  const titleY1 = 210, titleY2 = 336;
+  if (gT < 73.10) {
+    drawArchitecturalCaption(ctx, [['CUT', 71.22], ['IT', 71.40], ['OPEN,', 71.55]], gT, 88, titleY1, { size: 118, lightMode: invert, uppercase: true });
+    drawArchitecturalCaption(ctx, [['BEND', 72.18], ['THE', 72.40], ['FRAME', 72.66]], gT, 88, titleY2, { size: 132, lightMode: invert, uppercase: true, accentWords: new Set(['bend', 'frame']) });
+  } else if (gT < 74.95) {
+    drawArchitecturalCaption(ctx, [['NOTHING', 73.13], ['HAS', 73.42], ['TO', 73.62]], gT, 88, titleY1, { size: 108, lightMode: invert, uppercase: true });
+    drawArchitecturalCaption(ctx, [['STAY', 73.85], ['THE', 74.08], ['SAME', 74.30]], gT, 88, titleY2, { size: 126, lightMode: invert, uppercase: true, accentWords: new Set(['stay', 'same']) });
+  } else if (gT < 77.22) {
+    drawArchitecturalCaption(ctx, [['FOLD', 74.98], ['THE', 75.18], ['COLOR,', 75.32]], gT, 88, titleY1, { size: 112, lightMode: invert, uppercase: true, accentWords: new Set(['fold', 'color,']) });
+    drawArchitecturalCaption(ctx, [['FLIP', 75.85], ['THE', 76.15], ['SOUND', 76.42]], gT, 88, titleY2, { size: 122, lightMode: invert, uppercase: true, accentWords: new Set(['sound']) });
+  } else if (gT < 78.62) {
+    const idx = Math.floor((gT - 77.22) / 0.234375);
+    const words = ['CUT!', 'BEND!', 'FOLD!', 'FLIP!', 'IGNITE!', 'FRAME!'];
+    ctx.fillStyle = PAL.signal;
+    ctx.font = '900 184px "Archivo Condensed", sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(words[Math.max(0, idx) % words.length], 88, 285);
+  } else if (gT < 80.52) {
+    drawArchitecturalCaption(ctx, [['GRAVITY', 78.68], ['IS', 79.20]], gT, 88, titleY1, { size: 118, lightMode: invert, uppercase: true, accentWords: new Set(['gravity']) });
+    drawArchitecturalCaption(ctx, [['UPSIDE', 79.48], ['DOWN', 79.95]], gT, 88, titleY2, { size: 126, lightMode: invert, uppercase: true, accentWords: new Set(['down']) });
+  } else if (gT < 82.44) {
+    drawArchitecturalCaption(ctx, [['ZERO', 80.58], ['TO', 80.85], ['FILM,', 81.05]], gT, 88, titleY1, { size: 114, lightMode: invert, uppercase: true, accentWords: new Set(['film,']) });
+    drawArchitecturalCaption(ctx, [['WATCH', 81.40], ['IT', 81.65], ['IGNITE', 81.85]], gT, 88, titleY2, { size: 126, lightMode: invert, uppercase: true, accentWords: new Set(['ignite']) });
+  } else if (gT < 84.38) {
+    drawArchitecturalCaption(ctx, [['NOTHING', 82.48], ['STAYS', 82.78], ['LOCKED', 83.00]], gT, 88, titleY1, { size: 102, lightMode: invert, uppercase: true, accentWords: new Set(['locked']) });
+    drawArchitecturalCaption(ctx, [['IN', 83.25], ['BLACK', 83.48], ['AND', 83.75], ['WHITE', 83.98]], gT, 88, titleY2, { size: 114, lightMode: invert, uppercase: true, accentWords: new Set(['white']) });
+  } else {
+    const w = gT >= 85.32 ? 'WANJU CUT' : (gT >= 84.85 ? 'THE FRAME' : 'BEND');
+    ctx.fillStyle = gT >= 85.32 ? PAL.signal : (invert ? PAL.paperInk : PAL.bone);
+    ctx.font = '900 148px "Archivo Narrow", sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(w, 88, 280);
+  }
+
+  drawPlateHud(ctx, gT, 'DWG 09 · PREMIERE', 'THE PALACE · 210 STRUCTURES · 6 SEARCHLIGHTS', invert);
+  drawCadTitleBlock(ctx, 'DWG 09', 'PREMIERE', 'SHELLS: 10 · LIT WINDOWS', 'BEND THE FRAME · FINALE', invert);
+
+  // Clean brake collapse into warm ink black at 85.79 -> 86.65 for seamless handoff to Outro!
+  if (brakeP > 0.01) {
+    ctx.fillStyle = `rgba(10, 10, 11, ${(easeInOutQuart(brakeP) * 0.96).toFixed(3)})`;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  post.render(src, gT, {
+    bloom: invert ? 0.24 : (0.52 + audio.kickHit * 0.18),
+    halation: invert ? 0.14 : 0.32,
+    ca: 0.85 + audio.kickHit * 0.35,
+    grain: 0.050,
+    vignette: invert ? 0.16 : 0.30,
+    flash: (gT >= 73.12 && gT < 73.22) ? 0.32 : 0,
+  });
+}
+
+window.film = {
+  duration: DURATION,
+  ready: waitForFonts(),
+  frame(t) { drawFrame(t); }
+};
+waitForFonts().then(() => drawFrame(0));
+</script>
+</body>
+</html>

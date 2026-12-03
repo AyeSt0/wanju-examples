@@ -1,0 +1,509 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="../lib/shared.css">
+</head>
+<body>
+<div class="stage">
+  <canvas id="out" class="layer"></canvas>
+</div>
+
+<script type="module">
+import {
+  audioState, sampleStem, waitForFonts, clamp, lerp, invLerp, smoothstep,
+  easeOutExpo, easeOutCubic, easeInOutQuart, hash1
+} from '../lib/engine.js';
+import { createFilmPost, createHiDPICanvas } from '../lib/film-post.js';
+import {
+  PAL, iso, drawIsoBox, drawIsoText, sampleTextPoints,
+  drawCadTitleBlock, drawPlateHud
+} from '../lib/cad.js';
+
+const START_GLOBAL = 15.006;
+const DURATION = 9.375;
+
+const post = createFilmPost(document.getElementById('out'), 1920, 1080);
+const { canvas: src, ctx } = createHiDPICanvas(1920, 1080);
+
+// 750-bird starling murmuration flock + sampled target coordinates for "LETTERS" and "FLY"!
+const FLOCK_COUNT = 750;
+const FLOCK = [];
+for (let i = 0; i < FLOCK_COUNT; i++) {
+  FLOCK.push({
+    u: hash1(i * 17.3),
+    band: (hash1(i * 9.7) - 0.5) * 2.0,
+    z: hash1(i * 23.1),
+    speed: 0.72 + hash1(i * 5.9) * 0.65,
+    size: 3.0 + hash1(i * 13.3) * 4.8,
+    phase: hash1(i * 31.7) * Math.PI * 2,
+    isAccent: hash1(i * 41.1) > 0.84,
+  });
+}
+
+let flockTargets1 = null; // "LETTERS"
+let flockTargets2 = null; // "FLY"
+
+const allReady = waitForFonts().then(() => {
+  flockTargets1 = sampleTextPoints('LETTERS', '900 280px "Archivo Narrow", sans-serif', FLOCK_COUNT);
+  flockTargets2 = sampleTextPoints('FLY', '900 390px "Archivo Narrow", sans-serif', FLOCK_COUNT);
+});
+
+// 130-building dense Isometric Suspended Metropolis for Act 2D
+const CITY = [];
+const GRID = 11;
+for (let gx = 0; gx < GRID; gx++) {
+  for (let gz = 0; gz < GRID; gz++) {
+    const id = gx * GRID + gz;
+    const dx = gx - 5, dz = gz - 5;
+    const dist = Math.hypot(dx, dz);
+    if (dist > 5.4 && hash1(id * 3.7) > 0.35) continue;
+    const isHero = (gx === 5 && gz === 4) || (gx === 4 && gz === 5) || (gx === 6 && gz === 5);
+    const w = 36 + hash1(id * 7.1) * 32;
+    const d = 36 + hash1(id * 11.3) * 32;
+    const h = isHero
+      ? 240 + hash1(id * 5.1) * 140
+      : (40 + Math.pow(hash1(id * 13.7), 1.6) * 210) * clamp(1.25 - dist * 0.14, 0.3, 1.2);
+    CITY.push({
+      x: (gx - 5) * 78 + (hash1(id * 2.9) - 0.5) * 12,
+      z: (gz - 5) * 78 + (hash1(id * 4.3) - 0.5) * 12,
+      w, d, h,
+      depth: gx + gz,
+      seed: hash1(id * 19.7),
+      isHero,
+      tether: hash1(id * 29.3) > 0.78,
+    });
+  }
+}
+CITY.sort((a, b) => a.depth - b.depth);
+
+// =========================================================================
+// ACT 2A (15.006 - 17.05): LYRICS RIDE DIRECTLY ON THE 3D WAVE RIDGES & GET OCCLUDED!
+// =========================================================================
+function renderRidgeline(gT, audio) {
+  const W = 1920, H = 1080;
+  ctx.fillStyle = PAL.ink;
+  ctx.fillRect(0, 0, W, H);
+
+  const drawP = easeOutExpo(invLerp(15.006, 15.65, gT));
+  const wakeP = smoothstep(15.48, 16.45, gT);
+
+  ctx.strokeStyle = 'rgba(238,233,223,0.08)';
+  ctx.lineWidth = 1;
+  const freqs = ['60 Hz', '180 Hz', '500 Hz', '1 kHz', '2.5 kHz', '6 kHz', '12 kHz'];
+  for (let i = 0; i < freqs.length; i++) {
+    const x = 140 + (i / (freqs.length - 1)) * 1640;
+    ctx.beginPath(); ctx.moveTo(x, 120); ctx.lineTo(x, 960); ctx.stroke();
+    ctx.fillStyle = 'rgba(156,151,143,0.62)';
+    ctx.font = '500 11px "IBM Plex Mono", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(freqs[i], x, 985);
+  }
+
+  const rows = 34;
+  const cols = 110;
+  const xMin = 120, xMax = lerp(120, 1800, drawP);
+
+  // Words physically perched along ridge rows 12 & 21 so foreground ridges literally occlude them!
+  const ridgeWordsRowA = [
+    { text: 'DRAW', u: 0.24, t: 15.04, col: PAL.bone, sz: 54 },
+    { text: 'A',    u: 0.36, t: 15.20, col: PAL.ash,  sz: 42 },
+    { text: 'LINE', u: 0.50, t: 15.30, col: PAL.signal, sz: 68 },
+  ];
+  const ridgeWordsRowB = [
+    { text: 'AND',   u: 0.30, t: 15.52, col: PAL.ash,  sz: 44 },
+    { text: 'WATCH', u: 0.48, t: 15.71, col: PAL.bone, sz: 64 },
+    { text: 'IT',    u: 0.62, t: 15.92, col: PAL.ash,  sz: 46 },
+    { text: 'WAKE',  u: 0.76, t: 16.18, col: PAL.signal, sz: 78 },
+  ];
+
+  const evalRidgeY = (r, u) => {
+    const rn = r / (rows - 1);
+    const baseY = lerp(225, 895, Math.pow(rn, 1.12));
+    const sampleTime = gT - (1 - rn) * 1.65;
+    const dEnv = sampleStem('drums', sampleTime);
+    const bEnv = sampleStem('bass', sampleTime);
+    const vEnv = sampleStem('vocals', sampleTime);
+    const mEnv = sampleStem('mix', sampleTime);
+    const bell = Math.pow(Math.sin(u * Math.PI), 1.45);
+    const lowPeak = Math.exp(-Math.pow((u - 0.22) * 5.2, 2)) * (bEnv * 170 + dEnv * 110);
+    const midPeak = Math.exp(-Math.pow((u - 0.52) * 4.4, 2)) * (vEnv * 215 + mEnv * 95);
+    const hiPeak  = Math.exp(-Math.pow((u - 0.80) * 5.6, 2)) * (dEnv * 160);
+    const ripple = (Math.sin(u * 38 + r * 0.7 - gT * 8) * 11 + Math.cos(u * 67 - r * 1.3) * 6) * bell;
+    return baseY - (lowPeak + midPeak + hiPeak + ripple) * wakeP * (0.45 + 0.55 * rn);
+  };
+
+  for (let r = 0; r < rows; r++) {
+    const rn = r / (rows - 1);
+    const baseY = lerp(225, 895, Math.pow(rn, 1.12));
+    const isHeroRow = r === rows - 1 || r === 21 || r === 12;
+
+    ctx.beginPath();
+    ctx.moveTo(xMin, baseY + 120);
+    let lastX = xMin, lastY = baseY;
+    for (let c = 0; c <= cols; c++) {
+      const u = c / cols;
+      const px = lerp(xMin, xMax, u);
+      const py = evalRidgeY(r, u);
+      ctx.lineTo(px, py);
+      lastX = px; lastY = py;
+    }
+    ctx.lineTo(xMax, baseY + 120);
+    ctx.closePath();
+
+    // Hidden-line occlusion fill (physically hides text on ridges behind this row!)
+    ctx.fillStyle = PAL.ink;
+    ctx.fill();
+
+    ctx.strokeStyle = isHeroRow
+      ? PAL.signal
+      : `rgba(238, 233, 223, ${(0.14 + rn * 0.56).toFixed(3)})`;
+    ctx.lineWidth = isHeroRow ? 2.2 : (0.9 + rn * 0.7);
+    ctx.stroke();
+
+    // Draw words sitting RIGHT ON ridge row 12 and row 21, tilted by the exact terrain slope!
+    const wordsHere = r === 12 ? ridgeWordsRowA : (r === 21 ? ridgeWordsRowB : null);
+    if (wordsHere) {
+      for (const w of wordsHere) {
+        const p = invLerp(w.t, w.t + 0.14, gT);
+        if (p <= 0) continue;
+        const px = lerp(xMin, xMax, w.u);
+        const py = evalRidgeY(r, w.u);
+        const slope = (evalRidgeY(r, clamp(w.u + 0.02, 0, 1)) - evalRidgeY(r, clamp(w.u - 0.02, 0, 1))) / ((xMax - xMin) * 0.04 + 1);
+        ctx.save();
+        ctx.translate(px, py - 10 + lerp(28, 0, easeOutExpo(p)));
+        ctx.rotate(clamp(Math.atan(slope) * 0.65, -0.32, 0.32));
+        ctx.globalAlpha = clamp(p * 3, 0, 1);
+        ctx.font = `900 ${w.sz}px "Archivo Narrow", sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'bottom';
+        ctx.fillStyle = w.col;
+        ctx.fillText(w.text, 0, 0);
+        ctx.restore();
+      }
+    }
+
+    if (r === rows - 1 && drawP < 0.995) {
+      const spG = ctx.createRadialGradient(lastX, lastY, 2, lastX, lastY, 54);
+      spG.addColorStop(0, '#FFFFFF'); spG.addColorStop(0.3, PAL.signal); spG.addColorStop(1, 'rgba(255,74,110,0)');
+      ctx.fillStyle = spG;
+      ctx.fillRect(lastX - 56, lastY - 56, 112, 112);
+    }
+  }
+
+  drawPlateHud(ctx, gT, 'DWG 02A · SPECTRAL RIDGE', '34-LAYER AUDIO TOPOGRAPHY · OCCLUDED TERRAIN TYPE');
+  drawCadTitleBlock(ctx, 'DWG 02A', 'RIDGELINE', 'STEMS: DRUMS + BASS + VOX', '34 ELEVATION PLOTS');
+}
+
+// =========================================================================
+// ACT 2B (17.05 - 18.95): DAYLIGHT PAPER — LYRICS SHEARED ONTO FLOOR & BLOCKS!
+// =========================================================================
+function renderPaperRules(gT, audio) {
+  const W = 1920, H = 1080, cx = W / 2, cy = H / 2;
+  const bendP = easeOutCubic(invLerp(17.06, 17.85, gT));
+  const breakP = easeOutExpo(invLerp(18.26, 18.88, gT));
+
+  ctx.fillStyle = PAL.ink;
+  ctx.fillRect(0, 0, W, H);
+
+  for (let pass = 0; pass < 2; pass++) {
+    ctx.save();
+    const sx = (pass === 0 ? -1 : 1) * breakP * 92;
+    const sy = (pass === 0 ? -1 : 1) * breakP * 54;
+    const rot = (pass === 0 ? -1 : 1) * breakP * 0.045;
+
+    ctx.beginPath();
+    if (pass === 0) { ctx.moveTo(0, 0); ctx.lineTo(W, 0); ctx.lineTo(0, H); }
+    else { ctx.moveTo(W, 0); ctx.lineTo(W, H); ctx.lineTo(0, H); }
+    ctx.closePath();
+    ctx.clip();
+
+    ctx.translate(cx + sx, cy + sy);
+    ctx.rotate(rot);
+    ctx.translate(-cx, -cy);
+
+    ctx.fillStyle = PAL.paper;
+    ctx.fillRect(-100, -100, W + 200, H + 200);
+
+    // Bending blueprint grid
+    ctx.strokeStyle = 'rgba(23, 22, 21, 0.10)';
+    ctx.lineWidth = 1;
+    for (let i = -12; i <= 24; i++) {
+      const x0 = i * 110;
+      ctx.beginPath();
+      for (let s = 0; s <= 18; s++) {
+        const u = s / 18;
+        const dx = Math.sin(u * Math.PI) * 135 * bendP * Math.sin(i * 0.4);
+        if (s === 0) ctx.moveTo(x0 + dx, u * H); else ctx.lineTo(x0 + dx, u * H);
+      }
+      ctx.stroke();
+    }
+    for (let j = 0; j <= 10; j++) {
+      const y0 = j * 108;
+      ctx.beginPath();
+      for (let s = 0; s <= 18; s++) {
+        const u = s / 18;
+        const dy = Math.sin(u * Math.PI) * 80 * bendP * Math.cos(j * 0.5);
+        if (s === 0) ctx.moveTo(u * W, y0 + dy); else ctx.lineTo(u * W, y0 + dy);
+      }
+      ctx.stroke();
+    }
+
+    // DIEGETIC ISOMETRIC FLOOR TYPOGRAPHY PRINTED RIGHT ON THE DRAFTING SHEET!
+    const isoCx = cx + 40, isoCy = cy + 125;
+    drawIsoText(ctx, 'BEND THE RULES', -180, 0, 340, isoCx, isoCy, 1.05, 'topX', {
+      font: '900 72px "Archivo Narrow", sans-serif',
+      color: PAL.paperInk,
+      alpha: invLerp(17.06, 17.32, gT),
+    });
+    drawIsoText(ctx, "IT'S SUPPOSED TO", 350, 0, 80, isoCx, isoCy, 1.05, 'topZ', {
+      font: '700 52px "Archivo Narrow", sans-serif',
+      color: 'rgba(23,22,21,0.68)',
+      alpha: invLerp(17.68, 18.08, gT),
+    });
+
+    // Isometric architectural rule blocks with letters literally printed on their top faces!
+    const blockWord = ['B', 'R', 'E', 'A', 'K'];
+    for (let bx = -2; bx <= 2; bx++) {
+      for (let bz = -2; bz <= 2; bz++) {
+        const id = (bx + 3) * 7 + (bz + 3);
+        const tilt = Math.sin(id + gT * 3) * 14 * bendP;
+        const h = (70 + hash1(id * 9.3) * 185) * (1 - breakP * 0.14);
+        const isBreakRow = bz === 1;
+        drawIsoBox(ctx, bx * 96 + tilt, 0, bz * 96, 68, h, 68, isoCx, isoCy, 1.05, {
+          topFill: isBreakRow && gT >= 18.26 ? PAL.signal : '#F5F2EB',
+          leftFill: isBreakRow && gT >= 18.26 ? '#CC3555' : '#E1DCD0',
+          rightFill: isBreakRow && gT >= 18.26 ? '#A02640' : '#CFC9BB',
+          stroke: 'rgba(23,22,21,0.52)',
+          lineWidth: 1.25,
+        });
+        // Print B-R-E-A-K right onto the top roofs of the 5 hero blocks!
+        if (isBreakRow && gT >= 18.22) {
+          drawIsoText(ctx, blockWord[bx + 2], bx * 96 + tilt + 34, h + 1, bz * 96 + 34, isoCx, isoCy, 1.05, 'topX', {
+            font: '900 44px "Archivo Narrow", sans-serif',
+            color: '#F5F2EB',
+            alpha: invLerp(18.22, 18.38, gT),
+          });
+        }
+      }
+    }
+
+    // Tactile architectural rubber stamps on the paper sheet
+    const drawStamp = (x, y, ang, text, appearT) => {
+      const p = invLerp(appearT, appearT + 0.10, gT);
+      if (p <= 0) return;
+      ctx.save();
+      ctx.translate(x, y); ctx.rotate(ang);
+      const sc = lerp(1.5, 1.0, easeOutExpo(p)); ctx.scale(sc, sc);
+      ctx.strokeStyle = PAL.signal; ctx.fillStyle = 'rgba(255, 74, 110, 0.08)'; ctx.lineWidth = 2.8;
+      ctx.font = '900 26px "Archivo Narrow", sans-serif';
+      const tw = ctx.measureText(text).width + 36;
+      ctx.fillRect(-tw / 2, -24, tw, 48); ctx.strokeRect(-tw / 2, -24, tw, 48);
+      ctx.fillStyle = PAL.signal; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(text, 0, 2);
+      ctx.restore();
+    };
+    drawStamp(460, 275, -0.12, 'RULE 01 · BENT', 17.26);
+    drawStamp(1440, 290, 0.10, 'GRID OVERRIDE', 17.78);
+    drawStamp(1380, 720, -0.08, 'BROKEN', 18.26);
+
+    drawPlateHud(ctx, gT, 'DWG 02B · STRUCTURAL SHEAR', 'DAYLIGHT ARCHIVAL SHEET · ISOMETRIC LOAD TEST', true);
+    drawCadTitleBlock(ctx, 'DWG 02B', 'RULE SHEET', 'PAPER STOCK #ECE8DF', 'SHEAR FAULT ACTIVE', true);
+    ctx.restore();
+  }
+
+  if (breakP > 0.01) {
+    ctx.strokeStyle = PAL.signal; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(W, 0); ctx.lineTo(0, H); ctx.stroke();
+  }
+}
+
+// =========================================================================
+// ACT 2C (18.95 - 22.48): 750 STARLING BIRDS LITERALLY FORM "LETTERS" → "FLY"!
+// =========================================================================
+function renderFlock(gT, audio) {
+  const W = 1920, H = 1080, cx = W / 2, cy = H / 2;
+  ctx.fillStyle = PAL.ink;
+  ctx.fillRect(0, 0, W, H);
+
+  const p = invLerp(18.95, 22.48, gT);
+  // Two physical murmuration formations synced to vocals:
+  // 19.15 -> 20.00: birds assemble into "LETTERS"
+  // 20.12 -> 21.35: birds morph directly into giant "FLY"
+  // 21.35 -> 22.48: explode back into wild soaring flock on oh-oh-oh chops!
+  const formLetters = smoothstep(19.05, 19.45, gT) * (1 - smoothstep(19.85, 20.18, gT));
+  const formFly     = smoothstep(20.08, 20.42, gT) * (1 - smoothstep(21.15, 21.65, gT));
+  const chopPulse = gT >= 20.80 ? Math.exp(-(((gT - 20.85) % 0.39) * 9)) : 0;
+
+  // Altitude drafting hairlines
+  ctx.strokeStyle = 'rgba(238,233,223,0.06)';
+  ctx.lineWidth = 1;
+  for (let y = 160; y <= 920; y += 126) {
+    ctx.beginPath(); ctx.moveTo(80, y); ctx.lineTo(W - 80, y); ctx.stroke();
+    ctx.fillStyle = 'rgba(156,151,143,0.42)';
+    ctx.font = '500 10px "IBM Plex Mono", monospace';
+    ctx.textAlign = 'left';
+    ctx.fillText(`ALT ${(920 - y)}M`, 86, y - 6);
+  }
+
+  for (let i = 0; i < FLOCK.length; i++) {
+    const b = FLOCK[i];
+    // Natural wild murmuration stream position
+    const flowU = ((b.u + p * 0.92 * b.speed) % 1.15) - 0.08;
+    const freeX = flowU * W;
+    const spineY = cy + Math.sin(flowU * 5.4 - gT * 2.4) * 190 + Math.cos(flowU * 9.2 + gT * 1.8) * 60;
+    const ribbonSpread = (75 + Math.sin(flowU * Math.PI) * 160) * (1 + chopPulse * 0.4);
+    const freeY = spineY + b.band * ribbonSpread + Math.sin(gT * 7.5 + b.phase) * 18;
+
+    let x = freeX, y = freeY;
+    const jitterX = Math.sin(gT * 11 + b.phase) * 5;
+    const jitterY = Math.cos(gT * 9 + b.phase) * 5;
+
+    if (formLetters > 0.01 && flockTargets1) {
+      const [tx, ty] = flockTargets1[i];
+      x = lerp(x, tx + jitterX, formLetters);
+      y = lerp(y, ty + jitterY, formLetters);
+    }
+    if (formFly > 0.01 && flockTargets2) {
+      const [tx, ty] = flockTargets2[i];
+      x = lerp(x, tx + jitterX * 1.2, formFly);
+      y = lerp(y, ty + jitterY * 1.2, formFly);
+    }
+
+    const lockAmt = Math.max(formLetters, formFly);
+    const wing = Math.sin(gT * 28 + b.phase) * 0.65;
+    const s = b.size * lerp(0.75 + b.z * 0.8, 1.15, lockAmt);
+    const alpha = clamp(0.32 + b.z * 0.58 + lockAmt * 0.25, 0, 0.98);
+
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(lerp(0.18 * Math.cos(flowU * 5.4 - gT * 2.4), Math.sin(b.phase) * 0.15, lockAmt));
+    ctx.strokeStyle = (b.isAccent || (formFly > 0.4 && i % 4 === 0))
+      ? PAL.signal
+      : `rgba(238,233,223,${alpha.toFixed(2)})`;
+    ctx.lineWidth = lockAmt > 0.4 ? 2.1 : 1.5;
+    ctx.beginPath();
+    ctx.moveTo(-s, -s * wing);
+    ctx.lineTo(0, 0);
+    ctx.lineTo(-s * 0.6, s * 0.7 * wing);
+    ctx.moveTo(0, 0);
+    ctx.lineTo(s * 1.1, 0);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Scientific ornithological caption plate at bottom-left (just like One Prompt #12: PL. XL — The lettered starling!)
+  ctx.fillStyle = 'rgba(238,233,223,0.72)';
+  ctx.font = 'italic 400 22px "Cormorant Garamond", Georgia, serif';
+  ctx.textAlign = 'left';
+  ctx.fillText('PL. II — Make the letters learn to fly (750-agent murmuration over drafting grid)', 86, 972);
+
+  drawPlateHud(ctx, gT, 'DWG 02C · MURMURATION', '750 STARLINGS · GLYPH FORMATION ACTIVE');
+  drawCadTitleBlock(ctx, 'DWG 02C', 'FLOCK FLIGHT', 'AGENTS: 750 · COHESION 0.92', 'FIG. 3 — LETTERS IN FLIGHT');
+}
+
+// =========================================================================
+// ACT 2D (22.48 - 24.381): 130-BUILDING SKY CITY WITH ISOMETRIC ROOFTOP SIGNAGE!
+// =========================================================================
+function renderSkyCity(gT, audio) {
+  const W = 1920, H = 1080, cx = W / 2;
+  ctx.fillStyle = PAL.ink;
+  ctx.fillRect(0, 0, W, H);
+
+  const cityP = easeOutExpo(invLerp(22.48, 23.65, gT));
+  const hoverY = Math.sin(gT * 4.2) * 10 - audio.kickHit * 12;
+  const cy = 620 + hoverY;
+
+  const skyG = ctx.createRadialGradient(cx, cy - 220, 40, cx, cy - 120, 780);
+  skyG.addColorStop(0, 'rgba(255, 74, 110, 0.14)');
+  skyG.addColorStop(0.5, 'rgba(238, 233, 223, 0.04)');
+  skyG.addColorStop(1, 'rgba(10, 10, 11, 0)');
+  ctx.fillStyle = skyG;
+  ctx.fillRect(0, 0, W, H);
+
+  // Floating ground slab
+  const slabP = [
+    iso(-450, 0, -450, cx, cy, 1.0), iso(450, 0, -450, cx, cy, 1.0),
+    iso(450, 0, 450, cx, cy, 1.0), iso(-450, 0, 450, cx, cy, 1.0),
+  ];
+  ctx.fillStyle = '#0F0F12';
+  ctx.strokeStyle = 'rgba(255, 74, 110, 0.45)';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.moveTo(slabP[0].x, slabP[0].y);
+  for (let i = 1; i < 4; i++) ctx.lineTo(slabP[i].x, slabP[i].y);
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+
+  const winDensity = 0.16 + audio.kickHit * 0.24 + smoothstep(22.6, 24.0, gT) * 0.28;
+  for (const b of CITY) {
+    const rise = easeOutExpo(clamp(cityP * 1.45 - b.seed * 0.35, 0, 1));
+    const h = b.h * rise;
+    if (h < 3) continue;
+
+    if (b.tether) {
+      const basePt = iso(b.x + b.w / 2, 0, b.z + b.d / 2, cx, cy, 1.0);
+      ctx.strokeStyle = 'rgba(255,74,110,0.22)'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(basePt.x, basePt.y); ctx.lineTo(basePt.x, basePt.y + 190); ctx.stroke();
+    }
+
+    drawIsoBox(ctx, b.x, 0, b.z, b.w, h, b.d, cx, cy, 1.0, {
+      topFill: b.isHero ? '#22181C' : '#16161B',
+      leftFill: '#111115', rightFill: '#0C0C0F',
+      stroke: b.isHero ? 'rgba(255,74,110,0.72)' : 'rgba(238,233,223,0.26)',
+      lineWidth: b.isHero ? 1.5 : 0.9,
+      windows: b.isHero ? winDensity * 1.35 : winDensity,
+      winSeed: b.seed + Math.floor(gT * 2) * 0.01,
+      winColor: 'rgba(238,233,223,0.82)',
+      accentWin: PAL.signal,
+    });
+  }
+
+  // DIEGETIC ISOMETRIC SKYSCRAPER ROOFTOP & STREET SIGNAGE (just like One Prompt #6 "TURN THE LIGHTS ON"!)
+  drawIsoText(ctx, 'HANG A', -210, 265, 290, cx, cy, 1.0, 'right', {
+    font: '900 72px "Archivo Narrow", sans-serif',
+    color: PAL.bone,
+    alpha: invLerp(22.51, 22.74, gT),
+  });
+  drawIsoText(ctx, 'CITY', 20, 355, -20, cx, cy, 1.0, 'right', {
+    font: '900 94px "Archivo Narrow", sans-serif',
+    color: PAL.signal,
+    alpha: invLerp(22.77, 23.02, gT),
+  });
+  drawIsoText(ctx, 'IN THE SKY', 240, 295, -260, cx, cy, 1.0, 'left', {
+    font: '900 72px "Archivo Narrow", sans-serif',
+    color: PAL.bone,
+    alpha: invLerp(23.21, 23.75, gT),
+  });
+
+  drawPlateHud(ctx, gT, 'DWG 02D · SKY METROPOLIS', '130 ISOMETRIC STRUCTURES · DIEGETIC ROOFTOP SIGNAGE');
+  drawCadTitleBlock(ctx, 'DWG 02D', 'SKY CITY', 'ELEVATION +420M · LIT WINDOWS', 'SUSPENDED MASSING');
+}
+
+function drawFrame(localT) {
+  const t = clamp(localT, 0, DURATION);
+  const gT = START_GLOBAL + t;
+  const audio = audioState(gT);
+
+  let isPaper = false;
+  if (gT < 17.05) renderRidgeline(gT, audio);
+  else if (gT < 18.95) { renderPaperRules(gT, audio); isPaper = true; }
+  else if (gT < 22.48) renderFlock(gT, audio);
+  else renderSkyCity(gT, audio);
+
+  post.render(src, gT, {
+    bloom: isPaper ? 0.22 : (0.56 + audio.kickHit * 0.20),
+    halation: isPaper ? 0.12 : 0.34,
+    ca: isPaper ? 0.85 : 1.25,
+    grain: 0.052,
+    vignette: isPaper ? 0.18 : 0.32,
+  });
+}
+
+window.film = {
+  duration: DURATION,
+  ready: allReady,
+  frame(t) { drawFrame(t); }
+};
+allReady.then(() => drawFrame(0));
+</script>
+</body>
+</html>

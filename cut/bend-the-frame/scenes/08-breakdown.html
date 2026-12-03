@@ -1,0 +1,454 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="../lib/shared.css">
+<style>
+  .screening-dock {
+    position: absolute;
+    left: 46px;
+    bottom: 42px;
+    width: 1290px;
+    background: rgba(12, 12, 15, 0.90);
+    border: 1.5px solid rgba(238, 233, 223, 0.22);
+    border-radius: 14px;
+    padding: 15px 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.58);
+  }
+  .screening-dock.hot {
+    border-color: #FF4A6E;
+    box-shadow: 0 0 36px rgba(255, 74, 110, 0.28), 0 24px 60px rgba(0, 0, 0, 0.65);
+  }
+  .scr-left { display: flex; align-items: center; gap: 14px; min-width: 0; }
+  .scr-icon { width: 34px; height: 34px; border-radius: 8px; display: block; flex-shrink: 0; }
+  .scr-badge {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.16em;
+    padding: 5px 10px;
+    border-radius: 6px;
+    background: rgba(255, 74, 110, 0.16);
+    border: 1px solid rgba(255, 74, 110, 0.6);
+    color: #FF4A6E;
+    flex-shrink: 0;
+  }
+  .scr-prompt {
+    font-family: var(--font-avant);
+    font-size: 24px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: #EEE9DF;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+  }
+  .scr-cursor {
+    display: inline-block;
+    width: 3px;
+    height: 24px;
+    background: #FF4A6E;
+    box-shadow: 0 0 10px #FF4A6E;
+  }
+  .scr-right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    letter-spacing: 0.10em;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .param-chip {
+    padding: 7px 12px;
+    border-radius: 7px;
+    background: rgba(238, 233, 223, 0.08);
+    border: 1px solid rgba(238, 233, 223, 0.16);
+    color: #EEE9DF;
+  }
+  .param-chip.accent {
+    background: #FF4A6E;
+    border-color: #FF4A6E;
+    color: #0A0A0B;
+    font-weight: 800;
+  }
+</style>
+</head>
+<body>
+<div class="stage">
+  <canvas id="out" class="layer"></canvas>
+  <div class="dom-layer">
+    <div class="screening-dock" id="scrDock">
+      <div class="scr-left">
+        <img class="scr-icon" src="../assets/logo/WanJu%20Cut/wanju-cut-v21-icon-rounded.svg" alt="WanJu Cut">
+        <span class="scr-badge">SCREENING</span>
+        <span class="scr-prompt"><span id="promptText">Too fast?</span><span class="scr-cursor" id="scrCursor"></span></span>
+      </div>
+      <div class="scr-right">
+        <span class="param-chip" id="chipParam">SPEED 2.60×</span>
+        <span class="param-chip accent" id="chipAction">LIVE</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+import {
+  audioState, waitForFonts, clamp, lerp, invLerp, smoothstep,
+  easeOutExpo, easeOutBack, hash1
+} from '../lib/engine.js';
+import { createFilmPost, createHiDPICanvas } from '../lib/film-post.js';
+import {
+  PAL, iso, drawIsoBox, drawCadTitleBlock, drawPlateHud
+} from '../lib/cad.js';
+
+const START_GLOBAL = 56.600;
+const DURATION = 14.600;
+
+const post = createFilmPost(document.getElementById('out'), 1920, 1080);
+const { canvas: src, ctx } = createHiDPICanvas(1920, 1080);
+
+const scrDock = document.getElementById('scrDock');
+const promptText = document.getElementById('promptText');
+const chipParam = document.getElementById('chipParam');
+const chipAction = document.getElementById('chipAction');
+const scrCursor = document.getElementById('scrCursor');
+
+// Ensure icon image + fonts ready
+const allReady = Promise.all([
+  waitForFonts(),
+  ...Array.from(document.querySelectorAll('img')).map((img) =>
+    img.complete ? Promise.resolve() : new Promise((r) => { img.onload = r; img.onerror = r; })
+  ),
+]);
+
+// Integrated continuous dolly position so 2.6x -> 0.14x slow-mo has ZERO position jump!
+function dollyTravel(gT) {
+  let d = 0;
+  const s1 = Math.min(gT, 60.00) - 56.60; if (s1 > 0) d += s1 * 2.8;
+  const s2 = Math.min(gT, 61.35) - 60.00; if (s2 > 0) d += s2 * 0.14;
+  const s3 = Math.min(gT, 67.50) - 61.35; if (s3 > 0) d += s3 * 0.95;
+  const s4 = gT - 67.50; if (s4 > 0) d += s4 * 1.9;
+  return d;
+}
+
+function typeSlice(str, startT, endT, gT) {
+  const p = invLerp(startT, endT, gT);
+  return str.slice(0, clamp(Math.floor(p * str.length + 0.001), 0, str.length));
+}
+
+const TECH_SET = [
+  ['#FF4A6E', '#C43252', '#8C1F38'],
+  ['#F0B64D', '#C98E2C', '#96651A'],
+  ['#24B4C9', '#168599', '#0E5C6B'],
+  ['#EEE9DF', '#C9C3B6', '#9C968A'],
+];
+
+// Render our Live 3D Isometric Film Soundstage & Architectural Avenue in a given art style!
+// styleMode: 0 = Darkroom CAD Blueprint, 1 = Sunlit Daylight Archival Paper, 2 = Technicolor Editorial Set
+function renderSoundstage(styleMode, travel, gT, audio, opts) {
+  const { isFast, isSlow, isDark, litStrength } = opts;
+  const W = 1920, H = 1080, cx = W / 2, cy = 665;
+  const isPaper = styleMode === 1;
+
+  // Stage backdrop
+  ctx.fillStyle = isPaper ? PAL.paper : PAL.ink;
+  ctx.fillRect(0, 0, W, H);
+
+  // Subtle floor grid moving along the dolly axis (x direction in iso space!)
+  const scrollMod = (travel * 140) % 140;
+  ctx.strokeStyle = isPaper ? 'rgba(23,22,21,0.12)' : `rgba(238,233,223,${(isDark ? 0.04 : 0.09).toFixed(3)})`;
+  ctx.lineWidth = 1;
+  for (let i = -8; i <= 10; i++) {
+    const gx = i * 140 - scrollMod;
+    const a = iso(gx, 0, -560, cx, cy, 0.92), b = iso(gx, 0, 560, cx, cy, 0.92);
+    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+  }
+  for (let k = -4; k <= 4; k++) {
+    const gz = k * 140;
+    const a = iso(-1120, 0, gz, cx, cy, 0.92), b = iso(1400, 0, gz, cx, cy, 0.92);
+    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+  }
+
+  // Center Studio Camera Dolly Track Rails running down the architectural boulevard!
+  for (const rz of [-42, 42]) {
+    const a = iso(-1120, 4, rz, cx, cy, 0.92), b = iso(1400, 4, rz, cx, cy, 0.92);
+    ctx.strokeStyle = isPaper ? 'rgba(255,74,110,0.65)' : (isDark ? 'rgba(255,74,110,0.28)' : 'rgba(255,74,110,0.75)');
+    ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+  }
+
+  // Overhead Studio Lighting Truss & 5 Physical Fresnel Lamp Housings!
+  const trussY = 126;
+  ctx.strokeStyle = isPaper ? 'rgba(23,22,21,0.38)' : `rgba(238,233,223,${isDark ? 0.14 : 0.34})`;
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(140, trussY); ctx.lineTo(1780, trussY);
+  ctx.moveTo(140, trussY + 26); ctx.lineTo(1780, trussY + 26);
+  for (let x = 140; x < 1780; x += 52) {
+    ctx.moveTo(x, trussY); ctx.lineTo(x + 26, trussY + 26); ctx.lineTo(x + 52, trussY);
+  }
+  ctx.stroke();
+
+  // 5 Studio Fresnel Lamps + REAL Volumetric Light Cones pouring onto the 3D set when "Light it." hits!
+  const lampXs = [360, 660, 960, 1260, 1560];
+  for (let i = 0; i < lampXs.length; i++) {
+    const lx = lampXs[i];
+    const isCoralLamp = i === 1 || i === 3;
+    // Physical lamp yoke & housing
+    ctx.fillStyle = isPaper ? '#2A2826' : '#1D1D22';
+    ctx.strokeStyle = isPaper ? '#171615' : 'rgba(238,233,223,0.45)';
+    ctx.lineWidth = 1.4;
+    ctx.fillRect(lx - 22, trussY + 26, 44, 28);
+    ctx.strokeRect(lx - 22, trussY + 26, 44, 28);
+
+    // Lamp lens indicator (tiny dim red tally when dark, blazing bright when lit!)
+    const lampOn = isPaper ? 0.35 : (isDark ? 0.04 : (0.28 + litStrength * 0.92));
+    ctx.fillStyle = isDark ? 'rgba(255,74,110,0.45)' : (isCoralLamp ? PAL.signal : '#FFF6E8');
+    ctx.fillRect(lx - 14, trussY + 50, 28, 6);
+
+    // Volumetric light cone pouring down onto the 3D stage!
+    if (lampOn > 0.12 && !isPaper) {
+      const coneG = ctx.createLinearGradient(lx, trussY + 56, lx, 860);
+      if (isCoralLamp) {
+        coneG.addColorStop(0, `rgba(255, 74, 110, ${(0.42 * lampOn).toFixed(3)})`);
+        coneG.addColorStop(0.55, `rgba(255, 74, 110, ${(0.14 * lampOn).toFixed(3)})`);
+        coneG.addColorStop(1, 'rgba(255, 74, 110, 0)');
+      } else {
+        coneG.addColorStop(0, `rgba(255, 244, 224, ${(0.38 * lampOn).toFixed(3)})`);
+        coneG.addColorStop(0.55, `rgba(255, 244, 224, ${(0.11 * lampOn).toFixed(3)})`);
+        coneG.addColorStop(1, 'rgba(255, 244, 224, 0)');
+      }
+      ctx.fillStyle = coneG;
+      ctx.beginPath();
+      ctx.moveTo(lx - 18, trussY + 56);
+      ctx.lineTo(lx + 18, trussY + 56);
+      ctx.lineTo(lx + 210, 880);
+      ctx.lineTo(lx - 210, 880);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
+  // 3D Architectural Street Set (Left & Right colonnades scrolling smoothly along the camera dolly!)
+  const tile = 140;
+  const baseIdx = Math.floor((travel * tile) / tile);
+  const offset = (travel * tile) % tile;
+
+  const buildings = [];
+  for (let row = -5; row <= 6; row++) {
+    const worldIdx = baseIdx + row;
+    for (const side of [-1, 1]) {
+      const id = worldIdx * 7 + (side > 0 ? 1 : 0);
+      const bx = row * tile - offset;
+      const bz = side * (165 + hash1(id * 3.1) * 95);
+      const bw = 72 + hash1(id * 5.7) * 38;
+      const bd = 72 + hash1(id * 9.3) * 38;
+      const bh = 110 + hash1(id * 13.7) * 240;
+      buildings.push({ bx, bz, bw, bd, bh, id, depth: bx + bz });
+    }
+  }
+  buildings.sort((a, b) => a.depth - b.depth);
+
+  for (const b of buildings) {
+    const cIdx = Math.abs(b.id) % TECH_SET.length;
+    const isAccent = Math.abs(b.id) % 5 === 0;
+    let boxOpts;
+    if (styleMode === 1) {
+      // Style 1: Daylight Archival Paper Model!
+      boxOpts = isAccent ? {
+        topFill: '#FF4A6E', leftFill: '#D43757', rightFill: '#A82641',
+        stroke: 'rgba(23,22,21,0.52)', lineWidth: 1.2,
+      } : {
+        topFill: '#F7F4EC', leftFill: '#E3DDD0', rightFill: '#CEC7B8',
+        stroke: 'rgba(23,22,21,0.48)', lineWidth: 1.15,
+      };
+    } else if (styleMode === 2) {
+      // Style 2: Technicolor Editorial Film Set!
+      const tc = TECH_SET[cIdx];
+      boxOpts = {
+        topFill: tc[0], leftFill: tc[1], rightFill: tc[2],
+        stroke: 'rgba(238,233,223,0.45)', lineWidth: 1.2,
+        windows: 0.25, winSeed: b.id, winColor: '#FFFFFF', accentWin: PAL.ink,
+      };
+    } else {
+      // Style 0: Darkroom Soundstage (responds directly to "Too dark?" and "Light it."!)
+      const litBoost = litStrength;
+      boxOpts = {
+        topFill: isDark ? '#0B0B0D' : (litBoost > 0.2 ? (isAccent ? '#521A26' : '#2C2A2E') : '#17171C'),
+        leftFill: isDark ? '#08080A' : (litBoost > 0.2 ? '#1F1E22' : '#121216'),
+        rightFill: isDark ? '#060608' : '#0D0D11',
+        stroke: isDark
+          ? (isAccent ? 'rgba(255,74,110,0.34)' : 'rgba(238,233,223,0.12)')
+          : (isAccent ? PAL.signal : `rgba(238,233,223,${(0.32 + litBoost * 0.42).toFixed(2)})`),
+        lineWidth: isAccent ? 1.6 : 1.0,
+        windows: isDark ? 0.03 : (0.14 + litBoost * 0.36),
+        winSeed: b.id,
+        winColor: litBoost > 0.2 ? '#FFF3DE' : 'rgba(238,233,223,0.75)',
+        accentWin: PAL.signal,
+      };
+    }
+    drawIsoBox(ctx, b.bx, 0, b.bz, b.bw, b.bh, b.bd, cx, cy, 0.92, boxOpts);
+  }
+
+  // Hero Rolling Cinema Camera Dolly Rig centered on the rails!
+  drawIsoBox(ctx, -34, 8, -28, 68, 44, 56, cx, cy, 0.92, {
+    topFill: PAL.signal,
+    leftFill: '#C43252',
+    rightFill: '#8C1F38',
+    stroke: isPaper ? PAL.paperInk : PAL.bone,
+    lineWidth: 1.6,
+  });
+
+  // High-speed motion streaks ("Too fast?") vs Floating liquid bokeh motes ("Slow it.")!
+  if (isFast) {
+    ctx.strokeStyle = 'rgba(255,74,110,0.42)';
+    ctx.lineWidth = 1.6;
+    for (let i = 0; i < 36; i++) {
+      const prog = ((travel * 0.9 + hash1(i * 11.7)) % 1.0);
+      const sx = lerp(1920, -240, prog);
+      const sy = 190 + hash1(i * 7.3) * 680;
+      const sl = 90 + hash1(i * 3.9) * 180;
+      ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx + sl, sy - sl * 0.25); ctx.stroke();
+    }
+  } else if (isSlow) {
+    // Suspended slow-motion dust motes + delicate cyan optical-flow vectors
+    for (let i = 0; i < 55; i++) {
+      const mx = 160 + hash1(i * 13.1) * 1600 - (travel * 40);
+      const my = 180 + hash1(i * 5.9) * 660 + Math.sin(gT * 1.4 + i) * 12;
+      ctx.fillStyle = i % 3 === 0 ? 'rgba(60,228,245,0.72)' : 'rgba(238,233,223,0.52)';
+      ctx.beginPath(); ctx.arc(((mx % 1760) + 1760) % 1760 + 80, my, 2.2 + hash1(i * 9.7) * 4.5, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+}
+
+function drawFrame(localT) {
+  const t = clamp(localT, 0, DURATION);
+  const gT = START_GLOBAL + t;
+  const audio = audioState(gT);
+
+  const travel = dollyTravel(gT);
+  const isFast = gT < 60.00;
+  const isSlow = gT >= 60.00 && gT < 61.35;
+  const isDark = gT >= 61.35 && gT < 63.74;
+  const isLit  = gT >= 63.74 && gT < 64.88;
+  const isDontLike = gT >= 64.88 && gT < 67.48;
+  const isChangeIt = gT >= 67.48;
+
+  const litStrength = isLit
+    ? easeOutExpo(invLerp(63.74, 64.08, gT))
+    : (isDontLike ? lerp(0.85, 0.35, invLerp(64.88, 67.48, gT)) : 0);
+
+  const stageOpts = { isFast, isSlow, isDark, litStrength };
+
+  // During "CHANGE IT!" (67.48 -> 71.20), render a live physical BEFORE/AFTER comparison wipe across the 3D set!
+  let wipeX = -1;
+  let prevStyle = 0, currStyle = 0;
+  let activeLabel = 'DARKROOM CAD';
+
+  if (gT >= 67.48 && gT < 68.45) {
+    prevStyle = 0; currStyle = 1; activeLabel = 'PAPER MODEL';
+    wipeX = easeOutExpo(invLerp(67.48, 68.18, gT)) * 1920;
+  } else if (gT >= 68.45 && gT < 69.38) {
+    prevStyle = 1; currStyle = 2; activeLabel = 'TECHNICOLOR';
+    wipeX = easeOutExpo(invLerp(68.45, 69.15, gT)) * 1920;
+  } else if (gT >= 69.38) {
+    const step = Math.floor((gT - 69.38) / 0.234375);
+    currStyle = step % 3;
+    prevStyle = currStyle;
+    activeLabel = ['DARKROOM CAD', 'PAPER MODEL', 'TECHNICOLOR'][currStyle];
+  }
+
+  if (wipeX >= 0 && prevStyle !== currStyle) {
+    // Draw BEFORE style on right, AFTER style on left, separated by a crisp vertical #FF4A6E comparison handle!
+    renderSoundstage(prevStyle, travel, gT, audio, stageOpts);
+    ctx.save();
+    ctx.beginPath(); ctx.rect(0, 0, wipeX, 1080); ctx.clip();
+    renderSoundstage(currStyle, travel, gT, audio, stageOpts);
+    ctx.restore();
+
+    // Comparison wipe bar + handle pill
+    ctx.save();
+    ctx.strokeStyle = PAL.signal;
+    ctx.lineWidth = 3.5;
+    ctx.beginPath(); ctx.moveTo(wipeX, 0); ctx.lineTo(wipeX, 1080); ctx.stroke();
+    ctx.fillStyle = PAL.signal;
+    ctx.beginPath(); ctx.roundRect(wipeX - 18, 490, 36, 68, 18); ctx.fill();
+    ctx.fillStyle = PAL.ink;
+    ctx.font = '800 14px "IBM Plex Mono", monospace';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('◄►', wipeX, 524);
+    ctx.restore();
+  } else {
+    renderSoundstage(currStyle, travel, gT, audio, stageOpts);
+  }
+
+  const lightHud = currStyle === 1 && (wipeX < 0 || wipeX > 960);
+
+  // Subtle corner live director telemetry tag (NO giant floating text blocking the 3D stage!)
+  let statusTitle = '', prompt = '', param = '', action = '', dockHot = false;
+  if (isFast) {
+    statusTitle = gT >= 58.10 ? 'SPEED: 2.60× OVERDRIVE' : 'DOLLY ACCELERATING';
+    prompt = gT >= 58.12 ? typeSlice('Too fast? Slow it.', 58.12, 59.70, gT) : typeSlice('Too fast?', 56.8, 57.9, gT);
+    param = 'SPEED 2.60×'; action = 'REVIEW';
+  } else if (isSlow) {
+    const p = easeOutExpo(invLerp(60.00, 60.45, gT));
+    statusTitle = 'OPTICAL FLOW: 0.14× SLOW-MO';
+    prompt = '“Slow it.”';
+    param = `SPEED ${lerp(2.60, 0.14, p).toFixed(2)}×`;
+    action = 'APPLIED ✓'; dockHot = true;
+  } else if (isDark) {
+    statusTitle = 'STUDIO RIGS: OFF (-3.2 EV)';
+    prompt = gT >= 61.88 ? typeSlice('Too dark? Light it.', 61.88, 63.45, gT) : 'Too dark?';
+    param = 'EXP -3.2 EV'; action = 'REVIEW';
+  } else if (isLit) {
+    const p = easeOutBack(invLerp(63.74, 64.15, gT), 1.3);
+    statusTitle = '5× FRESNEL RIGS: ON (+2.4 EV)';
+    prompt = '“Light it.”';
+    param = `EXP +${lerp(-3.2, 2.4, clamp(p, 0, 1)).toFixed(1)} EV`;
+    action = 'LIT ✓'; dockHot = true;
+  } else if (isDontLike) {
+    statusTitle = 'AI DIRECTOR // STANDBY FOR REBUILD';
+    prompt = typeSlice("Don't like it? Change it!", 64.92, 67.15, gT);
+    param = 'STYLE: QUEUED'; action = 'ENTER ↵'; dockHot = true;
+  } else {
+    statusTitle = `SET REBUILT → ${activeLabel}`;
+    prompt = '“Change it!” → Rebuilding 3D set live';
+    param = `SET: ${activeLabel}`;
+    action = 'REBUILT ⚡'; dockHot = true;
+  }
+
+  drawPlateHud(ctx, gT, 'DWG 08 · SCREENING STAGE', statusTitle, lightHud);
+  drawCadTitleBlock(ctx, 'DWG 08', 'SCREENING', 'LIVE CONVERSATIONAL DIRECTING', param, lightHud);
+
+  promptText.textContent = prompt;
+  chipParam.textContent = param;
+  chipAction.textContent = action;
+  scrDock.className = dockHot ? 'screening-dock hot' : 'screening-dock';
+  scrCursor.style.opacity = Math.sin(gT * 10) > 0 ? '1' : '0.15';
+
+  post.render(src, gT, {
+    bloom: lightHud ? 0.24 : (0.52 + litStrength * 0.45),
+    halation: lightHud ? 0.14 : (0.34 + litStrength * 0.28),
+    ca: isFast ? 2.2 : 1.3,
+    grain: 0.052,
+    vignette: lightHud ? 0.18 : 0.34,
+    exposure: isDark ? lerp(1.0, 0.34, easeOutExpo(invLerp(61.35, 62.05, gT))) : (1.0 + litStrength * 0.22),
+  });
+}
+
+window.film = {
+  duration: DURATION,
+  ready: allReady,
+  frame(t) { drawFrame(t); }
+};
+allReady.then(() => drawFrame(0));
+</script>
+</body>
+</html>

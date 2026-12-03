@@ -1,0 +1,553 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="../lib/shared.css">
+<style>
+  .studio-shell {
+    position: absolute;
+    inset: 0;
+    transform-origin: center 42%;
+    will-change: transform;
+  }
+  .top-bar {
+    position: absolute;
+    top: 26px;
+    left: 44px;
+    right: 44px;
+    height: 46px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 20px;
+    background: rgba(18, 18, 22, 0.86);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 10px;
+    font-family: var(--font-mono);
+    font-size: 13px;
+    letter-spacing: 0.14em;
+    color: rgba(255, 255, 255, 0.72);
+  }
+  .brand-pill {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: #FFFFFF;
+    font-weight: 700;
+  }
+  .pill-tag {
+    padding: 4px 10px;
+    border-radius: 6px;
+    background: rgba(255, 74, 110, 0.16);
+    border: 1px solid rgba(255, 74, 110, 0.55);
+    color: #FF4A6E;
+    font-size: 12px;
+  }
+
+  .node-card {
+    position: absolute;
+    background: rgba(16, 16, 21, 0.92);
+    border: 1.5px solid rgba(255, 255, 255, 0.16);
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+  }
+  .node-card.active {
+    border-color: #FF4A6E;
+    box-shadow: 0 0 42px rgba(255, 74, 110, 0.28), 0 24px 60px rgba(0, 0, 0, 0.6);
+  }
+  .node-head {
+    height: 34px;
+    padding: 0 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: rgba(255, 255, 255, 0.04);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 0.12em;
+    color: rgba(255, 255, 255, 0.72);
+  }
+  .node-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #FF4A6E;
+  }
+  .code-body {
+    padding: 16px 18px;
+    font-family: var(--font-mono);
+    font-size: 14px;
+    line-height: 1.65;
+    color: rgba(255, 255, 255, 0.82);
+  }
+  .kw { color: #FF4A6E; }
+  .fn { color: #46E8FF; }
+  .num { color: #FFB84D; }
+  .cm { color: rgba(255, 255, 255, 0.36); }
+
+  .slider-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 10px;
+    gap: 12px;
+    font-size: 12px;
+  }
+  .slider-track {
+    flex: 1;
+    height: 5px;
+    background: rgba(255, 255, 255, 0.12);
+    border-radius: 3px;
+    overflow: hidden;
+  }
+  .slider-fill {
+    height: 100%;
+    background: #FF4A6E;
+  }
+
+  /* Timeline Dock */
+  .timeline-dock {
+    position: absolute;
+    left: 44px;
+    right: 44px;
+    bottom: 28px;
+    height: 292px;
+    background: rgba(14, 14, 18, 0.94);
+    border: 1.5px solid rgba(255, 255, 255, 0.14);
+    border-radius: 14px;
+    overflow: hidden;
+  }
+  .tl-header {
+    height: 36px;
+    padding: 0 18px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    letter-spacing: 0.14em;
+    color: rgba(255, 255, 255, 0.55);
+  }
+
+  .hero-statement {
+    position: absolute;
+    top: 96px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-family: var(--font-display);
+    font-size: 46px;
+    font-weight: 900;
+    letter-spacing: 0.01em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    text-shadow: 0 8px 28px rgba(0, 0, 0, 0.75);
+  }
+  .hero-statement .ital {
+    font-family: var(--font-display);
+    font-style: normal;
+    font-weight: 900;
+    font-size: 46px;
+    text-transform: uppercase;
+    letter-spacing: 0.01em;
+    color: #FF4A6E;
+    margin-left: 8px;
+  }
+</style>
+</head>
+<body>
+<div class="stage" id="stage">
+  <div class="studio-shell" id="shell">
+    <canvas id="canvasLayer" class="layer"></canvas>
+
+    <!-- Studio Top Bar -->
+    <div class="top-bar">
+      <div class="brand-pill">
+        <img src="../assets/logo/WanJu%20Cut/wanju-cut-v21-icon-rounded.svg" alt="WanJu Cut" style="width:26px;height:26px;border-radius:6px;display:block;">
+        WANJU CUT STUDIO // CANVAS + TIMELINE
+      </div>
+      <div style="display:flex;align-items:center;gap:18px;">
+        <span class="pill-tag">SYNTH SOLO // LIVE GRAPH</span>
+        <span data-hud="tc">00:00:45:20</span>
+      </div>
+    </div>
+
+    <div class="hero-statement" id="heroStmt">
+      EVERY FRAME IS <span class="ital">programmable.</span>
+    </div>
+
+    <!-- Node 1: Ocean Shader Input (left) -->
+    <div class="node-card" id="node1" style="left:82px; top:188px; width:360px; height:430px;">
+      <div class="node-head">
+        <span>01 // OCEAN_FLUID.GLSL</span>
+        <span class="node-dot" style="background:#46E8FF"></span>
+      </div>
+      <canvas id="miniOcean" width="360" height="300" style="display:block;width:360px;height:300px;"></canvas>
+      <div class="code-body" style="padding:12px 16px;">
+        <div class="slider-row"><span>WAVE_AMP</span><div class="slider-track"><div class="slider-fill" id="sWave" style="width:65%;background:#46E8FF"></div></div><span class="num" id="vWave">0.65</span></div>
+        <div class="slider-row"><span>CAUSTICS</span><div class="slider-track"><div class="slider-fill" id="sCaus" style="width:82%;background:#46E8FF"></div></div><span class="num" id="vCaus">0.82</span></div>
+      </div>
+    </div>
+
+    <!-- Node 2: Center Hero Programmable Frame (matches Ocean Square handoff!) -->
+    <div class="node-card active" id="node2" style="left:530px; top:176px; width:560px; height:456px;">
+      <div class="node-head">
+        <span>02 // FRAME_COMPOSITOR · 1920×1080</span>
+        <span class="node-dot"></span>
+      </div>
+      <canvas id="miniComp" width="560" height="422" style="display:block;width:560px;height:422px;"></canvas>
+    </div>
+
+    <!-- Node 3: Live Code / Parameter Graph (right) -->
+    <div class="node-card" id="node3" style="right:82px; top:188px; width:660px; height:430px;">
+      <div class="node-head">
+        <span>03 // FRAME_ENGINE.JS · DETERMINISTIC</span>
+        <span class="node-dot"></span>
+      </div>
+      <div class="code-body">
+        <div><span class="cm">// WanJu Cut — code-driven cinema</span></div>
+        <div><span class="kw">export function</span> <span class="fn">frame</span>(t, audio) {</div>
+        <div>&nbsp;&nbsp;<span class="kw">const</span> bend = <span class="num" id="codeBend">0.420</span> + audio.synth * <span class="num">0.65</span>;</div>
+        <div>&nbsp;&nbsp;<span class="kw">const</span> fov  = <span class="num" id="codeFov">920.0</span>;</div>
+        <div>&nbsp;&nbsp;<span class="kw">const</span> beat = <span class="num" id="codeBeat">B25.3</span>; <span class="cm">// 128.00 BPM</span></div>
+        <div>&nbsp;&nbsp;<span class="fn">renderShader</span>({ bend, fov, spectrum: <span class="num" id="codeSpec">0.88</span> });</div>
+        <div>}</div>
+        <div style="margin-top:16px;border-top:1px solid rgba(255,255,255,0.1);padding-top:12px;">
+          <div class="slider-row"><span>SYNTH_ENV</span><div class="slider-track"><div class="slider-fill" id="sSynth" style="width:70%"></div></div><span class="num" id="vSynth">0.70</span></div>
+          <div class="slider-row"><span>BEND_WARP</span><div class="slider-track"><div class="slider-fill" id="sBend" style="width:48%"></div></div><span class="num" id="vBend">0.48</span></div>
+          <div class="slider-row"><span>CHROMA_FX</span><div class="slider-track"><div class="slider-fill" id="sChroma" style="width:55%"></div></div><span class="num" id="vChroma">0.55</span></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bottom Multi-Track Timeline -->
+    <div class="timeline-dock">
+      <div class="tl-header">
+        <span>TIMELINE // 4 TRACKS · BEAT SNAP 1/16</span>
+        <span id="tlMeta">PLAYHEAD 45.65s · 128 BPM</span>
+      </div>
+      <canvas id="tlCanvas" width="1832" height="256" style="display:block;width:1832px;height:256px;"></canvas>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+import {
+  audioState, sampleStem, setup2D, waitForFonts, clamp, lerp, invLerp, smoothstep,
+  easeOutExpo, easeOutCubic, updateHud
+} from '../lib/engine.js';
+
+const START_GLOBAL = 45.650;
+const DURATION = 5.000; // 45.650 -> 50.650s (exact synth solo!)
+
+const shell = document.getElementById('shell');
+const bgCtx = setup2D(document.getElementById('canvasLayer'), 1920, 1080);
+const ocCtx = setup2D(document.getElementById('miniOcean'), 360, 300);
+const cpCtx = setup2D(document.getElementById('miniComp'), 560, 422);
+const tlCtx = setup2D(document.getElementById('tlCanvas'), 1832, 256);
+
+const node1 = document.getElementById('node1');
+const node2 = document.getElementById('node2');
+const node3 = document.getElementById('node3');
+const heroStmt = document.getElementById('heroStmt');
+
+// Extracted bouncy synth solo note hits (from mix envelope)
+const SYNTH_HITS = [45.69, 45.90, 46.11, 46.43, 46.92, 47.28, 47.57, 48.25, 48.73, 49.44, 49.95, 50.18];
+
+function synthBounce(gT) {
+  let best = 0;
+  let activeIdx = 0;
+  for (let i = 0; i < SYNTH_HITS.length; i++) {
+    const dt = gT - SYNTH_HITS[i];
+    if (dt >= 0) activeIdx = i;
+    if (dt >= 0 && dt < 0.36) {
+      best = Math.max(best, Math.exp(-dt * 9.0));
+    }
+  }
+  return { bounce: best, activeIdx };
+}
+
+function drawMiniOcean(gT, bounce) {
+  const W = 360, H = 300;
+  const grad = ocCtx.createLinearGradient(0, 0, 0, H);
+  grad.addColorStop(0, '#041E3A');
+  grad.addColorStop(0.55, '#06557E');
+  grad.addColorStop(1, '#031324');
+  ocCtx.fillStyle = grad;
+  ocCtx.fillRect(0, 0, W, H);
+
+  for (let r = 0; r < 14; r++) {
+    const yBase = 40 + r * 18;
+    ocCtx.beginPath();
+    for (let x = 0; x <= W; x += 8) {
+      const u = x / W;
+      const y = yBase + Math.sin(u * 9 + gT * 4.5 + r * 0.7) * (10 + bounce * 14) + Math.cos(u * 15 - gT * 3.1) * 5;
+      if (x === 0) ocCtx.moveTo(x, y);
+      else ocCtx.lineTo(x, y);
+    }
+    ocCtx.strokeStyle = r % 3 === 0 ? `rgba(70, 232, 255, ${(0.55 + bounce * 0.4).toFixed(2)})` : 'rgba(255, 255, 255, 0.22)';
+    ocCtx.lineWidth = r % 3 === 0 ? 2 : 1;
+    ocCtx.stroke();
+  }
+}
+
+function drawMiniComp(gT, bounce, audio) {
+  const W = 560, H = 422, cx = W / 2, cy = H / 2;
+  cpCtx.fillStyle = '#0A0A0C';
+  cpCtx.fillRect(0, 0, W, H);
+
+  // Live reactive bent wireframe sphere/frame bouncing elastically to synth solo!
+  const rad = cpCtx.createRadialGradient(cx, cy, 10, cx, cy, 240);
+  rad.addColorStop(0, `rgba(255, 74, 110, ${(0.22 + bounce * 0.35).toFixed(3)})`);
+  rad.addColorStop(0.5, 'rgba(70, 232, 255, 0.12)');
+  rad.addColorStop(1, 'rgba(10, 10, 12, 0)');
+  cpCtx.fillStyle = rad;
+  cpCtx.fillRect(0, 0, W, H);
+
+  // Nested elastic bent frames inside compositor preview
+  const rings = 7;
+  for (let i = 0; i < rings; i++) {
+    const p = i / (rings - 1);
+    const rw = lerp(90, 470, p) * (1 + bounce * 0.08 * (1 - p * 0.5));
+    const rh = lerp(65, 320, p) * (1 - bounce * 0.05);
+    const rot = Math.sin(gT * 3.8 + i * 0.45) * (0.14 + bounce * 0.22);
+    cpCtx.save();
+    cpCtx.translate(cx, cy);
+    cpCtx.rotate(rot);
+    cpCtx.strokeStyle = i % 2 === 0
+      ? `rgba(255, 74, 110, ${(0.85 - p * 0.45).toFixed(3)})`
+      : `rgba(70, 232, 255, ${(0.75 - p * 0.4).toFixed(3)})`;
+    cpCtx.lineWidth = i === 0 ? 3 : 1.5;
+    cpCtx.strokeRect(-rw / 2, -rh / 2, rw, rh);
+    cpCtx.restore();
+  }
+
+  // Live elastic synth waveform across compositor center
+  cpCtx.save();
+  cpCtx.beginPath();
+  for (let x = 28; x <= W - 28; x += 6) {
+    const u = (x - 28) / (W - 56);
+    const env = Math.sin(u * Math.PI);
+    const y = cy + Math.sin(u * 22 - gT * 18) * (18 + bounce * 68) * env;
+    if (x === 28) cpCtx.moveTo(x, y);
+    else cpCtx.lineTo(x, y);
+  }
+  cpCtx.shadowColor = '#FF4A6E';
+  cpCtx.shadowBlur = 16;
+  cpCtx.strokeStyle = '#FFFFFF';
+  cpCtx.lineWidth = 2.6;
+  cpCtx.stroke();
+  cpCtx.restore();
+}
+
+function drawTimeline(gT, localT, bounce, activeIdx) {
+  const W = 1832, H = 256;
+  tlCtx.fillStyle = '#0D0D11';
+  tlCtx.fillRect(0, 0, W, H);
+
+  const labelW = 156;
+  const trackAreaW = W - labelW;
+
+  // Beat ruler grid
+  for (let i = 0; i <= 32; i++) {
+    const x = labelW + (i / 32) * trackAreaW;
+    const isBar = i % 4 === 0;
+    tlCtx.strokeStyle = isBar ? 'rgba(255,255,255,0.16)' : 'rgba(255,255,255,0.05)';
+    tlCtx.lineWidth = 1;
+    tlCtx.beginPath(); tlCtx.moveTo(x, 0); tlCtx.lineTo(x, H); tlCtx.stroke();
+  }
+
+  // 4 Tracks
+  const tracks = [
+    { name: 'V3 KINETIC', color: '#FF4A6E', clips: [[0.02, 0.22, 'OCEAN_SQ'], [0.25, 0.62, 'SOLO_GRAPH'], [0.65, 0.96, 'STAIR_TYPE']] },
+    { name: 'V2 SHADER',  color: '#46E8FF', clips: [[0.00, 0.34, 'FLUID.GLSL'], [0.36, 0.78, 'BEND_WARP.FX'], [0.80, 0.98, 'PORTAL_TEAR']] },
+    { name: 'V1 WORLD',   color: '#9B7BFF', clips: [[0.05, 0.48, 'CANVAS_CAM'], [0.50, 0.94, '3D_STAIR_AIR']] },
+    { name: 'A1 MASTER',  color: '#FFFFFF', isAudio: true }
+  ];
+
+  const rowH = 58;
+  tracks.forEach((tr, idx) => {
+    const y = 10 + idx * rowH;
+    // Track label
+    tlCtx.fillStyle = 'rgba(255,255,255,0.03)';
+    tlCtx.fillRect(0, y, labelW - 6, rowH - 8);
+    tlCtx.fillStyle = 'rgba(255,255,255,0.62)';
+    tlCtx.font = '600 12px "IBM Plex Mono", monospace';
+    tlCtx.textAlign = 'left';
+    tlCtx.textBaseline = 'middle';
+    tlCtx.fillText(tr.name, 16, y + (rowH - 8) / 2);
+
+    if (tr.isAudio) {
+      // Real master mix waveform from pre-extracted audio-data!
+      const boxX = labelW + 4, boxW = trackAreaW - 12, boxH = rowH - 8;
+      tlCtx.fillStyle = 'rgba(255,255,255,0.05)';
+      tlCtx.fillRect(boxX, y, boxW, boxH);
+      const bars = 140;
+      for (let b = 0; b < bars; b++) {
+        const u = b / bars;
+        const sampleT = START_GLOBAL + u * DURATION;
+        const amp = sampleStem('mix', sampleT);
+        const bh = Math.max(4, amp * (boxH - 8));
+        const bx = boxX + u * boxW;
+        const passed = sampleT <= gT;
+        tlCtx.fillStyle = passed ? '#FF4A6E' : 'rgba(255,255,255,0.28)';
+        tlCtx.fillRect(bx, y + (boxH - bh) / 2, Math.max(2, boxW / bars - 2), bh);
+      }
+    } else {
+      for (const [s, e, lbl] of tr.clips) {
+        const cx0 = labelW + s * trackAreaW;
+        const cw = (e - s) * trackAreaW;
+        const isHit = (gT - START_GLOBAL) / DURATION >= s && (gT - START_GLOBAL) / DURATION <= e;
+        tlCtx.fillStyle = isHit ? `${tr.color}38` : `${tr.color}1C`;
+        tlCtx.strokeStyle = isHit ? tr.color : `${tr.color}77`;
+        tlCtx.lineWidth = isHit ? 2 : 1;
+        tlCtx.beginPath();
+        tlCtx.roundRect(cx0, y + 2, cw, rowH - 12, 6);
+        tlCtx.fill();
+        tlCtx.stroke();
+
+        // Keyframe diamonds inside clips pulsing with synth!
+        for (let k = 1; k <= 3; k++) {
+          const kx = cx0 + (cw * k) / 4;
+          const ky = y + (rowH - 8) / 2;
+          const ds = 4 + (isHit ? bounce * 3.5 : 0);
+          tlCtx.fillStyle = isHit ? '#FFFFFF' : tr.color;
+          tlCtx.save();
+          tlCtx.translate(kx, ky);
+          tlCtx.rotate(Math.PI / 4);
+          tlCtx.fillRect(-ds / 2, -ds / 2, ds, ds);
+          tlCtx.restore();
+        }
+
+        tlCtx.fillStyle = '#FFFFFF';
+        tlCtx.font = '600 11px "IBM Plex Mono", monospace';
+        tlCtx.fillText(lbl, cx0 + 10, y + 17);
+      }
+    }
+  });
+
+  // Razor-sharp #FF4A6E Playhead
+  const prog = clamp(localT / DURATION, 0, 1);
+  const px = labelW + prog * trackAreaW;
+  tlCtx.save();
+  tlCtx.shadowColor = '#FF4A6E';
+  tlCtx.shadowBlur = 14;
+  tlCtx.strokeStyle = '#FF4A6E';
+  tlCtx.lineWidth = 2.5;
+  tlCtx.beginPath();
+  tlCtx.moveTo(px, 0);
+  tlCtx.lineTo(px, H);
+  tlCtx.stroke();
+  tlCtx.fillStyle = '#FF4A6E';
+  tlCtx.beginPath();
+  tlCtx.moveTo(px - 8, 0); tlCtx.lineTo(px + 8, 0); tlCtx.lineTo(px, 12); tlCtx.closePath();
+  tlCtx.fill();
+  tlCtx.restore();
+}
+
+function drawFrame(localT) {
+  const t = clamp(localT, 0, DURATION);
+  const gT = START_GLOBAL + t;
+  const audio = audioState(gT);
+  updateHud(shell, gT, '06 // SYNTH SOLO', audio);
+
+  const { bounce, activeIdx } = synthBounce(gT);
+
+  // Smooth zoom-out from the Ocean Square (0.0 -> 0.75s) into full Canvas Studio view!
+  const zoomOutP = easeOutExpo(invLerp(0.0, 0.82, t));
+  const scale = lerp(1.52, 1.0, zoomOutP) + bounce * 0.012;
+  const panX = lerp(140, 0, zoomOutP);
+  const panY = lerp(55, 0, zoomOutP);
+  shell.style.transform = `translate(${panX.toFixed(1)}px, ${panY.toFixed(1)}px) scale(${scale.toFixed(4)})`;
+
+  // Background Canvas dot-grid + animated Bézier node cables
+  const W = 1920, H = 1080;
+  bgCtx.fillStyle = '#0A0A0C';
+  bgCtx.fillRect(0, 0, W, H);
+
+  // Subtle architectural Studio dot matrix
+  bgCtx.fillStyle = 'rgba(255, 255, 255, 0.11)';
+  for (let x = 40; x < W; x += 36) {
+    for (let y = 40; y < H; y += 36) {
+      bgCtx.fillRect(x, y, 1.6, 1.6);
+    }
+  }
+
+  // Draw glowing Bézier node cables connecting Node1 -> Node2 -> Node3
+  const cables = [
+    [442, 390, 530, 390, '#46E8FF'],
+    [1090, 390, 1178, 390, '#FF4A6E'],
+    [442, 460, 530, 490, '#FF4A6E'],
+    [1090, 470, 1178, 460, '#46E8FF'],
+  ];
+  for (const [x1, y1, x2, y2, col] of cables) {
+    bgCtx.save();
+    bgCtx.strokeStyle = col;
+    bgCtx.lineWidth = 2.5 + bounce * 2.5;
+    bgCtx.shadowColor = col;
+    bgCtx.shadowBlur = 14 + bounce * 16;
+    bgCtx.beginPath();
+    bgCtx.moveTo(x1, y1);
+    bgCtx.bezierCurveTo(x1 + 45, y1, x2 - 45, y2, x2, y2);
+    bgCtx.stroke();
+
+    // Animated signal packet dot racing along the cable
+    const u = (gT * 2.4) % 1;
+    const px = lerp(x1, x2, u);
+    const py = lerp(y1, y2, u);
+    bgCtx.fillStyle = '#FFFFFF';
+    bgCtx.beginPath(); bgCtx.arc(px, py, 4.5, 0, Math.PI * 2); bgCtx.fill();
+    bgCtx.restore();
+  }
+
+  // Elastic micro-lift on active nodes synced to synth solo hits
+  const lift1 = (activeIdx % 3 === 0 ? -12 : 0) * bounce;
+  const lift2 = (activeIdx % 3 === 1 ? -14 : 0) * bounce;
+  const lift3 = (activeIdx % 3 === 2 ? -12 : 0) * bounce;
+  node1.style.transform = `translateY(${lift1.toFixed(1)}px)`;
+  node2.style.transform = `translateY(${lift2.toFixed(1)}px) scale(${(1 + bounce * 0.018).toFixed(4)})`;
+  node3.style.transform = `translateY(${lift3.toFixed(1)}px)`;
+
+  // Live updating code & slider values
+  const waveVal = clamp(0.45 + bounce * 0.50, 0, 1);
+  const causVal = clamp(0.58 + audio.drums * 0.42, 0, 1);
+  const synthVal = clamp(0.28 + audio.mix * 0.72, 0, 1);
+  const bendVal = clamp(0.25 + bounce * 0.72, 0, 1);
+  const chromaVal = clamp(0.30 + audio.kickHit * 0.65, 0, 1);
+
+  document.getElementById('sWave').style.width = `${(waveVal * 100).toFixed(0)}%`;
+  document.getElementById('vWave').textContent = waveVal.toFixed(2);
+  document.getElementById('sCaus').style.width = `${(causVal * 100).toFixed(0)}%`;
+  document.getElementById('vCaus').textContent = causVal.toFixed(2);
+  document.getElementById('sSynth').style.width = `${(synthVal * 100).toFixed(0)}%`;
+  document.getElementById('vSynth').textContent = synthVal.toFixed(2);
+  document.getElementById('sBend').style.width = `${(bendVal * 100).toFixed(0)}%`;
+  document.getElementById('vBend').textContent = bendVal.toFixed(2);
+  document.getElementById('sChroma').style.width = `${(chromaVal * 100).toFixed(0)}%`;
+  document.getElementById('vChroma').textContent = chromaVal.toFixed(2);
+
+  document.getElementById('codeBend').textContent = bendVal.toFixed(3);
+  document.getElementById('codeFov').textContent = (880 + bounce * 120).toFixed(1);
+  document.getElementById('codeBeat').textContent = `B${audio.beat.bar + 1}.${audio.beat.beatInBar + 1}`;
+  document.getElementById('codeSpec').textContent = synthVal.toFixed(2);
+  document.getElementById('tlMeta').textContent = `PLAYHEAD ${gT.toFixed(2)}s · SYNTH PEAK ${(bounce * 100).toFixed(0)}%`;
+
+  heroStmt.style.opacity = smoothstep(0.35, 0.95, t).toFixed(3);
+  heroStmt.style.transform = `translateX(-50%) scale(${(1 + bounce * 0.025).toFixed(4)})`;
+
+  drawMiniOcean(gT, bounce);
+  drawMiniComp(gT, bounce, audio);
+  drawTimeline(gT, t, bounce, activeIdx);
+}
+
+window.film = {
+  duration: DURATION,
+  ready: waitForFonts(),
+  frame(t) { drawFrame(t); }
+};
+waitForFonts().then(() => drawFrame(0));
+</script>
+</body>
+</html>

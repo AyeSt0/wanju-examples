@@ -1,0 +1,457 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="../lib/shared.css">
+</head>
+<body>
+<div class="stage">
+  <canvas id="out" class="layer"></canvas>
+</div>
+
+<script type="module">
+import {
+  audioState, sampleStem, waitForFonts, clamp, lerp, invLerp, smoothstep,
+  easeOutExpo, easeInOutQuart, hash1
+} from '../lib/engine.js';
+import { createFilmPost, createHiDPICanvas } from '../lib/film-post.js';
+import {
+  PAL, iso, drawIsoBox, drawIsoText, drawCadTitleBlock, drawPlateHud,
+  drawSprocketRail, drawDimLine
+} from '../lib/cad.js';
+
+const START_GLOBAL = 28.131;
+const DURATION = 15.469;
+
+const post = createFilmPost(document.getElementById('out'), 1920, 1080);
+const { canvas: src, ctx } = createHiDPICanvas(1920, 1080);
+
+const MONOLITHS = [];
+for (let i = 0; i < 36; i++) {
+  const gx = (i % 6) - 2.5;
+  const gz = Math.floor(i / 6) - 2.5;
+  MONOLITHS.push({
+    x: gx * 124 + (hash1(i * 7.3) - 0.5) * 24,
+    z: gz * 124 + (hash1(i * 11.1) - 0.5) * 24,
+    w: 58 + hash1(i * 5.7) * 34,
+    d: 58 + hash1(i * 9.3) * 34,
+    h: 70 + hash1(i * 13.7) * 200,
+    seed: hash1(i * 17.9),
+    depth: gx + gz,
+    colorIdx: i % 5,
+    idx: i,
+  });
+}
+MONOLITHS.sort((a, b) => a.depth - b.depth);
+
+const TECH_COLORS = [
+  ['#FF4A6E', '#C43252', '#8C1F38'],
+  ['#F0B64D', '#C98E2C', '#96651A'],
+  ['#24B4C9', '#168599', '#0E5C6B'],
+  ['#3B66FF', '#2447C2', '#172E85'],
+  ['#EEE9DF', '#C9C3B6', '#9C968A'],
+];
+
+// =========================================================================
+// SUB-PLATE 4A (28.13 - 31.80): WORDS PRINTED INSIDE THE CURVED 70MM FILM FRAMES!
+// =========================================================================
+function renderBentFilmRibbon(gT, audio) {
+  const W = 1920, H = 1080, cx = W / 2, cy = H / 2;
+  ctx.fillStyle = PAL.ink;
+  ctx.fillRect(0, 0, W, H);
+
+  ctx.strokeStyle = 'rgba(238,233,223,0.06)';
+  ctx.lineWidth = 1;
+  for (let x = 120; x < W; x += 120) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+  for (let y = 120; y < H; y += 120) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+
+  const bend = 1.0 + Math.sin(gT * 4.5) * 0.35 + audio.kickHit * 0.45;
+  const segs = 48;
+  const ribbonW = 1720;
+  const ribbonH = 440 + audio.kickHit * 24;
+
+  const ribbonPt = (u, v) => {
+    const xBase = (u - 0.5) * ribbonW;
+    const zCurve = Math.cos((u - 0.5) * Math.PI * 1.35) * 280 * bend;
+    const yWave = Math.sin(u * Math.PI * 2.2 - gT * 4.2) * 115 * bend;
+    const persp = 980 / (980 - zCurve * 0.65);
+    return { x: cx + xBase * persp, y: cy + (yWave + v * (ribbonH / 2)) * persp, persp };
+  };
+
+  // Celluloid ribbon body
+  ctx.save();
+  ctx.beginPath();
+  for (let i = 0; i <= segs; i++) { const p = ribbonPt(i / segs, -1); if (i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y); }
+  for (let i = segs; i >= 0; i--) { const p = ribbonPt(i / segs, 1); ctx.lineTo(p.x, p.y); }
+  ctx.closePath();
+  ctx.fillStyle = '#141418';
+  ctx.fill();
+  ctx.strokeStyle = PAL.signal;
+  ctx.lineWidth = 3;
+  ctx.stroke();
+
+  for (const railV of [-0.74, 0.74]) {
+    ctx.beginPath();
+    for (let i = 0; i <= segs; i++) { const p = ribbonPt(i / segs, railV); if (i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y); }
+    ctx.strokeStyle = 'rgba(238,233,223,0.45)';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+  }
+
+  // 6 distinct curved 70mm film cells — EACH CELL EXPOSES ONE WORD OF THE LYRIC DIRECTLY INSIDE THE CELLULOID!
+  const frameWords = gT < 29.92
+    ? [['CUT', 28.10, true], ['IT', 28.28, false], ['OPEN', 28.40, false], ['BEND', 28.85, true], ['THE', 29.05, false], ['FRAME', 29.30, true]]
+    : [['NOTHING', 29.95, false], ['HAS', 30.25, false], ['TO', 30.48, false], ['STAY', 30.72, true], ['THE', 30.95, false], ['SAME', 31.18, true]];
+
+  const numFrames = 6;
+  for (let f = 0; f < numFrames; f++) {
+    const u0 = 0.03 + (f / numFrames) * 0.94;
+    const u1 = 0.03 + ((f + 1) / numFrames) * 0.94;
+    const um = (u0 + u1) * 0.5;
+
+    // Frame divider mullion
+    const topP = ribbonPt(u0, -0.74), botP = ribbonPt(u0, 0.74);
+    ctx.strokeStyle = 'rgba(238,233,223,0.38)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.moveTo(topP.x, topP.y); ctx.lineTo(botP.x, botP.y); ctx.stroke();
+
+    // Tangent angle of the curved film strip at this frame!
+    const pL = ribbonPt(um - 0.02, 0), pR = ribbonPt(um + 0.02, 0);
+    const tangentAng = Math.atan2(pR.y - pL.y, pR.x - pL.x);
+    const fCenter = ribbonPt(um, 0);
+    const fW = (u1 - u0) * ribbonW * fCenter.persp * 0.84;
+    const fH = ribbonH * 0.62 * fCenter.persp;
+
+    const [word, wt, isAccent] = frameWords[f];
+    const pIn = easeOutExpo(invLerp(wt, wt + 0.14, gT));
+
+    ctx.save();
+    ctx.translate(fCenter.x, fCenter.y);
+    ctx.rotate(tangentAng);
+
+    // Cell exposure window tint
+    ctx.fillStyle = pIn > 0.01
+      ? (isAccent ? 'rgba(255,74,110,0.22)' : 'rgba(238,233,223,0.08)')
+      : 'rgba(238,233,223,0.02)';
+    ctx.fillRect(-fW / 2, -fH / 2, fW, fH);
+
+    // Subtle oscilloscope line behind exposed word inside the film cell
+    ctx.strokeStyle = isAccent ? 'rgba(255,74,110,0.45)' : 'rgba(238,233,223,0.22)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    for (let k = 0; k <= 14; k++) {
+      const ku = k / 14;
+      const wx = -fW * 0.44 + ku * fW * 0.88;
+      const wy = Math.sin(ku * 9 + gT * 10 + f) * (fH * 0.22) * (0.4 + audio.kickHit);
+      if (k === 0) ctx.moveTo(wx, wy); else ctx.lineTo(wx, wy);
+    }
+    ctx.stroke();
+
+    // DIEGETIC WORD EXPOSED DIRECTLY INSIDE THIS CURVED 70MM CELLULOID FRAME!
+    if (pIn > 0.01) {
+      ctx.globalAlpha = clamp(pIn * 2.5, 0, 1);
+      const fontSize = Math.round(clamp(fW * 0.34, 42, 86));
+      ctx.font = `900 ${fontSize}px "Archivo Condensed", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = isAccent ? PAL.signal : PAL.bone;
+      ctx.fillText(word, 0, 2);
+    }
+
+    ctx.globalAlpha = 0.65;
+    ctx.fillStyle = PAL.ash;
+    ctx.font = '500 11px "IBM Plex Mono", monospace';
+    ctx.textAlign = 'left';
+    ctx.fillText(`70MM · F0${f + 1}`, -fW * 0.45, fH * 0.41);
+    ctx.restore();
+
+    // Sprocket holes along top & bottom margins
+    for (let s = 0; s < 3; s++) {
+      const su = lerp(u0, u1, (s + 0.5) / 3);
+      for (const sv of [-0.87, 0.87]) {
+        const sp = ribbonPt(su, sv);
+        ctx.fillStyle = 'rgba(238,233,223,0.55)';
+        ctx.fillRect(sp.x - 7 * sp.persp, sp.y - 4 * sp.persp, 14 * sp.persp, 8 * sp.persp);
+      }
+    }
+  }
+  ctx.restore();
+
+  drawDimLine(ctx, 180, 148, 1740, 148, `CURVATURE RADIUS R=${(820 - audio.kickHit * 240).toFixed(0)}MM · 6 EXPOSED 70MM FRAMES`, 'rgba(238,233,223,0.52)');
+  drawPlateHud(ctx, gT, 'DWG 04A · BENT CELLULOID', '70MM CURVED PROJECTION GATE · DIEGETIC FILM FRAMES');
+  drawCadTitleBlock(ctx, 'DWG 04A', 'BEND FRAME', 'STOCK: 70MM ARCHIVAL', `BEND ${(bend * 100).toFixed(0)}%`);
+}
+
+// =========================================================================
+// SUB-PLATE 4B (31.80 - 35.52): LYRICS PRINTED DIRECTLY ONTO THE 7 PANTONE SWATCH CARDS!
+// =========================================================================
+function renderColorFan(gT, audio) {
+  const W = 1920, H = 1080, cx = W / 2;
+  const inChop = gT >= 34.15;
+  const invert = (gT >= 32.65 && gT < 34.15 && audio.beat.index % 2 === 1)
+    || (inChop && Math.floor((gT - 34.15) / 0.234375) % 2 === 0);
+
+  ctx.fillStyle = invert ? PAL.paper : PAL.ink;
+  ctx.fillRect(0, 0, W, H);
+
+  const fanP = easeOutExpo(invLerp(31.80, 32.65, gT));
+  const swatches = [
+    { name: 'KODAK GOLD',  hex: '#F0B64D', ink: '#0A0A0B', word: 'FOLD',  wt: 31.84 },
+    { name: 'CINEMA TEAL', hex: '#19A6B8', ink: '#0A0A0B', word: 'THE',   wt: 32.05 },
+    { name: 'WANJU CORAL', hex: '#FF4A6E', ink: '#EEE9DF', word: 'COLOR', wt: 32.16 },
+    { name: 'ARCHIVAL',    hex: '#EEE9DF', ink: '#0A0A0B', word: '·',     wt: 32.45 },
+    { name: 'DEEP COBALT', hex: '#2B5BFF', ink: '#EEE9DF', word: 'FLIP',  wt: 32.65 },
+    { name: 'DARKROOM',    hex: '#1C1C22', ink: '#EEE9DF', word: 'THE',   wt: 33.00 },
+    { name: 'ULTRAVIOLET', hex: '#8B5CFF', ink: '#EEE9DF', word: 'SOUND', wt: 33.29 },
+  ];
+
+  // Live Audio Oscillograph across background behind the unfolding color deck!
+  const flipSign = gT >= 32.65 ? -1 : 1;
+  ctx.save();
+  ctx.strokeStyle = invert ? 'rgba(23,22,21,0.38)' : 'rgba(238,233,223,0.34)';
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  for (let x = 100; x <= 1820; x += 10) {
+    const u = (x - 100) / 1720;
+    const env = Math.sin(u * Math.PI);
+    const amp = sampleStem('mix', gT - (1 - u) * 0.6);
+    const y = 240 + flipSign * Math.sin(u * 28 - gT * 18) * (24 + amp * 130) * env;
+    if (x === 100) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  }
+  ctx.stroke();
+  ctx.restore();
+
+  // 7 Physical Hinged Color Swatch Cards — EACH CARD CARRIES ITS PRINTED WORD RIGHT ON THE SWATCH!
+  const pivotX = cx, pivotY = H + 110;
+  const cardW = 248, cardH = 770;
+  for (let i = 0; i < swatches.length; i++) {
+    const s = swatches[i];
+    const u = (i / (swatches.length - 1)) * 2 - 1;
+    const spread = u * 0.94 * fanP + Math.sin(gT * 5.2 + i * 0.5) * 0.035 * (1 + audio.kickHit);
+    const wordActive = gT >= s.wt;
+    const lift = (wordActive ? -34 : 0) - audio.kickHit * 18;
+
+    ctx.save();
+    ctx.translate(pivotX, pivotY);
+    ctx.rotate(spread);
+    ctx.translate(-cardW / 2, -cardH - 110 + lift);
+
+    ctx.shadowColor = 'rgba(0,0,0,0.45)';
+    ctx.shadowBlur = 24;
+    ctx.fillStyle = invert ? '#F7F4ED' : '#16161A';
+    ctx.strokeStyle = invert ? 'rgba(23,22,21,0.38)' : 'rgba(238,233,223,0.32)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.roundRect(0, 0, cardW, cardH, 10); ctx.fill(); ctx.stroke();
+
+    // Swatch color block
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = s.hex;
+    ctx.fillRect(14, 14, cardW - 28, cardH * 0.54);
+
+    // DIEGETIC LYRIC PRINTED RIGHT ONTO THE SWATCH INK BLOCK!
+    if (wordActive) {
+      const pW = easeOutExpo(invLerp(s.wt, s.wt + 0.14, gT));
+      ctx.save();
+      ctx.globalAlpha = clamp(pW * 2.5, 0, 1);
+      ctx.fillStyle = s.ink;
+      ctx.font = '900 74px "Archivo Condensed", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(inChop ? ['FOLD', 'COLOR', 'FLIP', 'SOUND', 'CUT', 'BEND', 'FRAME'][(i + Math.floor((gT - 34.15) / 0.234375)) % 7] : s.word, cardW / 2, cardH * 0.27);
+      ctx.restore();
+    }
+
+    // Printed Pantone spec beneath ink block
+    ctx.fillStyle = invert ? PAL.paperInk : PAL.bone;
+    ctx.font = '900 18px "Archivo Narrow", sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(s.name, 16, cardH * 0.54 + 44);
+    ctx.fillStyle = PAL.ash;
+    ctx.font = '500 11px "IBM Plex Mono", monospace';
+    ctx.fillText(`PMS 0${i + 1} · ${s.hex}`, 16, cardH * 0.54 + 66);
+    ctx.restore();
+  }
+
+  drawPlateHud(ctx, gT, 'DWG 04B · COLOR DECK', '7-SWATCH PRINTED REGISTRATION FAN · OSCILLOGRAPH', invert);
+  drawCadTitleBlock(ctx, 'DWG 04B', 'FOLD COLOR', 'GAMUT: KODAK + CORAL', 'AUDIO POLARITY FLIP', invert);
+}
+
+// =========================================================================
+// SUB-PLATE 4C (35.52 - 37.42): INVERTED LYRICS STAMPED ON FLOATING MONOLITH FACADES!
+// =========================================================================
+function renderAntiGravity(gT, audio) {
+  const W = 1920, H = 1080, cx = W / 2;
+  ctx.fillStyle = PAL.ink;
+  ctx.fillRect(0, 0, W, H);
+
+  const liftP = easeInOutQuart(invLerp(35.60, 37.25, gT));
+  const ceilY = 230;
+  ctx.strokeStyle = 'rgba(255,74,110,0.28)';
+  ctx.lineWidth = 1;
+  for (let k = -4; k <= 4; k++) {
+    const a1 = iso(k * 100, 0, -400, cx, ceilY, 0.92), b1 = iso(k * 100, 0, 400, cx, ceilY, 0.92);
+    const a2 = iso(-400, 0, k * 100, cx, ceilY, 0.92), b2 = iso(400, 0, k * 100, cx, ceilY, 0.92);
+    ctx.beginPath(); ctx.moveTo(a1.x, a1.y); ctx.lineTo(b1.x, b1.y);
+    ctx.moveTo(a2.x, a2.y); ctx.lineTo(b2.x, b2.y); ctx.stroke();
+  }
+
+  // Upward gravity vector arrows
+  for (let i = 0; i < 8; i++) {
+    const ax = 170 + i * 226;
+    const ay = lerp(890, 210, (liftP + i * 0.13) % 1.0);
+    ctx.strokeStyle = 'rgba(255,74,110,0.42)'; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(ax, ay + 64); ctx.lineTo(ax, ay);
+    ctx.lineTo(ax - 7, ay + 12); ctx.moveTo(ax, ay); ctx.lineTo(ax + 7, ay + 12); ctx.stroke();
+  }
+
+  // Floating monoliths + diegetic isometric wall lettering rising WITH the structures!
+  const baseCy = 810;
+  for (const m of MONOLITHS) {
+    const floatH = lerp(0, 320 + m.seed * 240, easeInOutQuart(clamp(liftP * 1.25 - m.seed * 0.25, 0, 1)));
+    const floorPt = iso(m.x + m.w / 2, 0, m.z + m.d / 2, cx, baseCy, 0.92);
+    const blockPt = iso(m.x + m.w / 2, floatH, m.z + m.d / 2, cx, baseCy, 0.92);
+    ctx.strokeStyle = 'rgba(238,233,223,0.16)';
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath(); ctx.moveTo(floorPt.x, floorPt.y); ctx.lineTo(blockPt.x, blockPt.y); ctx.stroke();
+    ctx.setLineDash([]);
+
+    drawIsoBox(ctx, m.x, floatH, m.z, m.w, m.h * 0.72, m.d, cx, baseCy, 0.92, {
+      topFill: m.seed > 0.72 ? '#2B181E' : '#18181D',
+      leftFill: '#121216', rightFill: '#0C0C0F',
+      stroke: m.seed > 0.72 ? PAL.signal : 'rgba(238,233,223,0.34)',
+      lineWidth: m.seed > 0.72 ? 1.6 : 1.0,
+    });
+  }
+
+  // DIEGETIC ISOMETRIC TYPOGRAPHY RISING INTO THE INVERTED CEILING PLANE!
+  const flipLift = lerp(120, 440, liftP);
+  drawIsoText(ctx, 'GRAVITY IS', -210, flipLift, 210, cx, baseCy, 0.92, 'left', {
+    font: '900 84px "Archivo Narrow", sans-serif',
+    color: PAL.bone,
+    alpha: invLerp(35.60, 36.10, gT),
+  });
+  // "UPSIDE DOWN" physically flipped upside-down in isometric space on the right plane!
+  const pUD = iso(180, flipLift + 40, -140, cx, baseCy, 0.92);
+  ctx.save();
+  ctx.translate(pUD.x, pUD.y);
+  ctx.rotate(lerp(0, Math.PI, easeInOutQuart(invLerp(36.35, 36.88, gT))));
+  ctx.transform(0.866, -0.44, 0, 1, 0, 0);
+  ctx.globalAlpha = invLerp(36.35, 36.75, gT);
+  ctx.font = '900 88px "Archivo Narrow", sans-serif';
+  ctx.fillStyle = PAL.signal;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('UPSIDE DOWN', 0, 0);
+  ctx.restore();
+
+  drawPlateHud(ctx, gT, 'DWG 04C · INVERTED VECTOR', 'GRAVITY FIELD: -9.81 M/S² · DETACHED MASS');
+  drawCadTitleBlock(ctx, 'DWG 04C', 'ANTI-GRAV', '36 SUSPENDED MONOLITHS', 'VECTOR: -1.0G');
+}
+
+// =========================================================================
+// SUB-PLATE 4D (37.42 - 43.60): MONOCHROME → TECHNICOLOR CITY WITH GROUND-PLANE TYPE!
+// =========================================================================
+function renderTechnicolorIgnition(gT, audio) {
+  const W = 1920, H = 1080, cx = W / 2, cy = 670;
+  const inChop2 = gT >= 41.32;
+  const invert = (gT >= 40.62 && gT < 41.05) || (inChop2 && Math.floor((gT - 41.32) / 0.234375) % 3 === 1);
+
+  ctx.fillStyle = invert ? PAL.paper : PAL.ink;
+  ctx.fillRect(0, 0, W, H);
+
+  const igniteR = easeOutExpo(invLerp(37.55, 40.90, gT)) * 1150;
+
+  // DIEGETIC ISOMETRIC GROUND PLAZA LETTERING ON THE CITY FLOOR!
+  if (gT < 39.32) {
+    drawIsoText(ctx, 'ZERO TO FILM', -180, 0, 410, cx, cy, 1.0, 'topX', {
+      font: '900 86px "Archivo Narrow", sans-serif',
+      color: invert ? PAL.paperInk : PAL.bone,
+      alpha: invLerp(37.45, 37.90, gT),
+    });
+    drawIsoText(ctx, 'WATCH IT IGNITE', 410, 0, -40, cx, cy, 1.0, 'topZ', {
+      font: '900 86px "Archivo Narrow", sans-serif',
+      color: PAL.signal,
+      alpha: invLerp(38.25, 38.68, gT),
+    });
+  } else if (!inChop2) {
+    drawIsoText(ctx, 'NOTHING STAYS LOCKED', -140, 0, 425, cx, cy, 1.0, 'topX', {
+      font: '900 68px "Archivo Narrow", sans-serif',
+      color: invert ? PAL.paperInk : PAL.bone,
+      alpha: invLerp(39.36, 39.90, gT),
+    });
+    drawIsoText(ctx, 'BLACK & WHITE', 425, 0, -20, cx, cy, 1.0, 'topZ', {
+      font: '900 88px "Archivo Narrow", sans-serif',
+      color: PAL.signal,
+      alpha: invLerp(40.35, 40.82, gT),
+    });
+  }
+
+  if (igniteR > 10) {
+    ctx.strokeStyle = PAL.signal;
+    ctx.lineWidth = 3 + audio.kickHit * 2;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy - 40, igniteR, igniteR * 0.52, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  for (const m of MONOLITHS) {
+    const pt = iso(m.x + m.w / 2, 0, m.z + m.d / 2, cx, cy, 1.0);
+    const dist = Math.hypot((pt.x - cx), (pt.y - (cy - 40)) * 1.9);
+    const isColored = dist < igniteR;
+    const h = m.h * (0.72 + (isColored ? 0.35 : 0) + audio.kickHit * 0.12);
+    const tc = TECH_COLORS[m.colorIdx];
+
+    drawIsoBox(ctx, m.x, 0, m.z, m.w, h, m.d, cx, cy, 1.0, isColored ? {
+      topFill: tc[0], leftFill: tc[1], rightFill: tc[2],
+      stroke: invert ? 'rgba(23,22,21,0.55)' : 'rgba(238,233,223,0.45)', lineWidth: 1.2,
+      windows: 0.22, winSeed: m.seed, winColor: 'rgba(255,255,255,0.75)', accentWin: PAL.ink,
+    } : {
+      topFill: invert ? '#E5E1D8' : '#121216',
+      leftFill: invert ? '#D6D1C6' : '#0E0E12',
+      rightFill: invert ? '#C8C2B6' : '#0A0A0D',
+      stroke: invert ? 'rgba(23,22,21,0.38)' : 'rgba(238,233,223,0.28)', lineWidth: 1.0,
+    });
+  }
+
+  if (inChop2) {
+    const idx = Math.floor((gT - 41.32) / 0.234375);
+    const tags = ['IGNITE', 'COLOR', 'BEND', 'FRAME', 'CUT', 'LIVE'];
+    drawIsoText(ctx, tags[Math.max(0, idx) % tags.length], 0, 350, 0, cx, cy, 1.0, 'right', {
+      font: '900 144px "Archivo Condensed", sans-serif',
+      color: invert ? PAL.paperInk : PAL.signal,
+    });
+  }
+
+  drawSprocketRail(ctx, H - 32, 32, gT * 260, invert ? 'rgba(23,22,21,0.35)' : 'rgba(238,233,223,0.32)');
+  drawPlateHud(ctx, gT, 'DWG 04D · TECHNICOLOR IGNITE', 'MONOCHROME BLUEPRINT → 5-BAND EDITORIAL COLOR', invert);
+  drawCadTitleBlock(ctx, 'DWG 04D', 'IGNITION', `COLOR RADIUS ${(igniteR).toFixed(0)}PX`, 'ZERO → FULL FILM', invert);
+}
+
+function drawFrame(localT) {
+  const t = clamp(localT, 0, DURATION);
+  const gT = START_GLOBAL + t;
+  const audio = audioState(gT);
+
+  if (gT < 31.80) renderBentFilmRibbon(gT, audio);
+  else if (gT < 35.52) renderColorFan(gT, audio);
+  else if (gT < 37.42) renderAntiGravity(gT, audio);
+  else renderTechnicolorIgnition(gT, audio);
+
+  post.render(src, gT, {
+    bloom: 0.52 + audio.kickHit * 0.20,
+    halation: 0.32,
+    ca: 1.15 + audio.kickHit * 0.55,
+    grain: 0.050,
+    vignette: 0.28,
+    flash: (gT >= 29.98 && gT < 30.08) ? 0.35 : 0,
+  });
+}
+
+window.film = {
+  duration: DURATION,
+  ready: waitForFonts(),
+  frame(t) { drawFrame(t); }
+};
+waitForFonts().then(() => drawFrame(0));
+</script>
+</body>
+</html>

@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="../lib/shared.css">
+</head>
+<body>
+<div class="stage">
+  <canvas id="out" class="layer"></canvas>
+</div>
+
+<script type="module">
+import {
+  audioState, waitForFonts, clamp, lerp, invLerp, smoothstep,
+  easeOutExpo
+} from '../lib/engine.js';
+import { createFilmPost, createHiDPICanvas } from '../lib/film-post.js';
+import {
+  PAL, drawSlashedCaret, drawArchitecturalCaption
+} from '../lib/cad.js';
+
+const START_GLOBAL = 86.650;
+const DURATION = 4.731;
+
+const post = createFilmPost(document.getElementById('out'), 1920, 1080);
+const { canvas: src, ctx } = createHiDPICanvas(1920, 1080);
+
+function loadImg(url) {
+  return new Promise((res) => {
+    const img = new Image();
+    img.onload = () => res(img);
+    img.onerror = () => res(null);
+    img.src = url;
+  });
+}
+
+let cutLogoImg = null;
+let wanjuWordmarkImg = null;
+
+const allReady = Promise.all([
+  waitForFonts(),
+  loadImg('../assets/logo/WanJu%20Cut/wanju-cut-v21-color-on-dark.svg').then((i) => { cutLogoImg = i; }),
+  loadImg('../assets/logo/wanju-wordmark-dark.svg').then((i) => { wanjuWordmarkImg = i; }),
+]);
+
+function drawFrame(localT) {
+  const t = clamp(localT, 0, DURATION);
+  const gT = START_GLOBAL + t;
+  const audio = audioState(gT);
+
+  const W = 1920, H = 1080, cx = W / 2, cy = H / 2;
+  ctx.fillStyle = PAL.ink;
+  ctx.fillRect(0, 0, W, H);
+
+  const convP = easeOutExpo(invLerp(86.65, 87.38, gT));
+  const lineRetract = easeOutExpo(invLerp(88.50, 88.88, gT));
+  const lockP = easeOutExpo(invLerp(88.78, 89.55, gT));
+
+  // Subtle warm coral halation halo at center
+  const rad = ctx.createRadialGradient(cx, cy, 16, cx, cy, 520);
+  rad.addColorStop(0, `rgba(255, 74, 110, ${(0.09 + lockP * 0.06).toFixed(3)})`);
+  rad.addColorStop(0.55, 'rgba(255, 74, 110, 0.02)');
+  rad.addColorStop(1, 'rgba(10, 10, 11, 0)');
+  ctx.fillStyle = rad;
+  ctx.fillRect(0, 0, W, H);
+
+  // 1. Hairline bone horizon baseline (matches Intro's baseline — full poetic loop!)
+  if (gT < 88.92) {
+    const halfW = lerp(960, 480, convP) * (1 - lineRetract);
+    ctx.strokeStyle = 'rgba(238,233,223,0.45)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(cx - halfW, cy + 28); ctx.lineTo(cx + halfW, cy + 28); ctx.stroke();
+
+    // "Now that's a film." emerging right above the baseline!
+    const lineAlpha = 1 - smoothstep(88.45, 88.80, gT);
+    if (gT >= 87.32 && lineAlpha > 0.01) {
+      ctx.save();
+      ctx.globalAlpha = lineAlpha;
+      drawArchitecturalCaption(
+        ctx,
+        [['Now', 87.39], ["that's", 87.64], ['a', 87.89], ['film.', 88.12]],
+        gT, cx, cy + 4,
+        { align: 'center', size: 92, poetic: true, accentWords: new Set(['film.']) }
+      );
+      ctx.restore();
+    }
+
+    // Slashed caret sweeps across then parks at center!
+    const caretX = gT < 87.38 ? cx : lerp(cx + 340, cx, lineRetract);
+    drawSlashedCaret(ctx, caretX, cy - 22, 74, 0.85 * (1 - lineRetract * 0.5), true);
+  }
+
+  // 2. OFFICIAL WANJU CUT BRAND END CARD (rendered through 35mm post-chain for cohesive halation & grain!)
+  if (lockP > 0.01) {
+    ctx.save();
+    ctx.globalAlpha = clamp(lockP * 2.0, 0, 1);
+    const sc = lerp(0.94, 1.0, lockP);
+    ctx.translate(cx, cy - 16);
+    ctx.scale(sc, sc);
+
+    // Subtle poised architectural drafting gate around the official mark
+    const bw = lerp(740, 1180, lockP);
+    const bh = lerp(240, 410, lockP);
+    ctx.strokeStyle = `rgba(255,74,110,${(0.28 * lockP).toFixed(3)})`;
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(-bw / 2, -bh / 2, bw, bh);
+
+    // Crisp corner ticks
+    ctx.strokeStyle = `rgba(238,233,223,${(0.55 * lockP).toFixed(3)})`;
+    ctx.lineWidth = 1.8;
+    for (const [sx, sy] of [[-1,-1],[1,-1],[1,1],[-1,1]]) {
+      const x = sx * bw / 2, y = sy * bh / 2;
+      ctx.beginPath(); ctx.moveTo(x - sx * 18, y); ctx.lineTo(x, y); ctx.lineTo(x, y - sy * 18); ctx.stroke();
+    }
+
+    // Official WanJu Cut SVG Mark + "WanJu Cut" Wordmark in crisp Archivo Narrow 900 + Breathing Caret
+    const markH = 104;
+    const markW = cutLogoImg ? markH * (347 / 319) : 110;
+    ctx.font = '900 106px "Archivo Narrow", sans-serif';
+    const w1 = ctx.measureText('WanJu').width;
+    const w2 = ctx.measureText('Cut').width;
+    const gap1 = 30, gap2 = 16;
+    const totalW = markW + gap1 + w1 + gap2 + w2 + 24;
+    const startX = -totalW / 2;
+
+    if (cutLogoImg) {
+      ctx.drawImage(cutLogoImg, startX, -markH / 2 - 22, markW, markH);
+    }
+
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#F2F4F3';
+    ctx.fillText('WanJu', startX + markW + gap1, -18);
+    ctx.fillStyle = PAL.signal;
+    ctx.fillText('Cut', startX + markW + gap1 + w1 + gap2, -18);
+
+    // Calm breathing WanJu Cut slashed caret (loops visually back to frame 0!)
+    const blink = 0.35 + 0.65 * (0.5 + 0.5 * Math.cos((gT - 88.8) * Math.PI * 2.2));
+    drawSlashedCaret(ctx, startX + totalW - 6, -20, 74, blink, true);
+
+    // Coral hairline rule + "BEND THE FRAME · BY [Official WANJU wordmark]"
+    const tagP = easeOutExpo(invLerp(89.08, 89.68, gT));
+    if (tagP > 0.01) {
+      ctx.globalAlpha = tagP;
+      const rw = 160 * tagP;
+      ctx.strokeStyle = PAL.signal;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.moveTo(-rw / 2, 62); ctx.lineTo(rw / 2, 62); ctx.stroke();
+
+      ctx.font = '500 13px "IBM Plex Mono", monospace';
+      ctx.fillStyle = 'rgba(238,233,223,0.58)';
+      ctx.textAlign = 'right';
+      ctx.fillText('BEND THE FRAME  ·  BY', 46, 108);
+      if (wanjuWordmarkImg) {
+        const wh = 20;
+        const ww = wh * (1338 / 257);
+        ctx.drawImage(wanjuWordmarkImg, 62, 108 - wh / 2 - 1, ww, wh);
+      }
+    }
+    ctx.restore();
+  }
+
+  post.render(src, gT, {
+    bloom: 0.55,
+    halation: 0.36,
+    ca: 1.15,
+    grain: 0.052,
+    vignette: 0.36,
+  });
+}
+
+window.film = {
+  duration: DURATION,
+  ready: allReady,
+  frame(t) { drawFrame(t); }
+};
+allReady.then(() => drawFrame(0));
+</script>
+</body>
+</html>
