@@ -1,0 +1,305 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CAL. 01 — Intro (Bot Awakening, 3D Macro Hairspring & 4-Bot Roll Call)</title>
+<link rel="stylesheet" href="shared/swiss-theme.css">
+<script type="importmap">
+{ "imports": { "three": "./shared/vendor/three.module.js", "three/addons/": "./shared/vendor/addons/" } }
+</script>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<script type="module">
+import { sampleAudio, prog, easeOutCubic, easeInOutCubic, easeOutExpo } from './shared/audio-data.js';
+import {
+  THREE, createStage, makeMaterials, studioLights, shadowCatcher, addCadEdges,
+  makeBalance, hairspringGeometry, slabGeometry, orbit, lerp, smooth, springIn,
+} from './shared/three-stage.js';
+import {
+  loadEditorialFonts, fontPx, F_DISP_BLACK, F_MONO, F_MONO_BOLD,
+  drawMonographCaption, drawEditorialChrome,
+} from './shared/fonts.js';
+import { BOTS, drawBotHead, drawBotArm, drawBotSignal, botDance } from './shared/bot-squad.js';
+import { drawVelvetBench, drawDimensionCallout, drawQCLaserBeam, W, H, CX, CY } from './shared/horology-engine.js';
+
+const S = createStage({ fov: 28, exposure: 1.06 });
+const { scene, camera, ctx } = S;
+
+let M, lights, levelGroup, bubbleMesh, springGroup, balWheel, hairSpring;
+
+const ready = (async () => {
+  await loadEditorialFonts();
+  M = makeMaterials();
+  lights = studioLights(scene, { key: 2.6, rim: 1.8 });
+
+  const ground = shadowCatcher(M, 9000, 0);
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.y = -28;
+  scene.add(ground);
+
+  // 1. 3D Machined Brass & Black-Steel Horological Spirit-Level ("Velvet flat")
+  levelGroup = new THREE.Group();
+  const body = new THREE.Mesh(slabGeometry(640, 52, 46, 10), M.blackSteel);
+  body.castShadow = true; body.receiveShadow = true;
+  addCadEdges(body, 0xa0a8b0, 0.22, 26);
+  const capL = new THREE.Mesh(slabGeometry(78, 56, 50, 8), M.brass); capL.position.x = -292; capL.castShadow = true;
+  const capR = new THREE.Mesh(slabGeometry(78, 56, 50, 8), M.brass); capR.position.x = 292; capR.castShadow = true;
+  const vial = new THREE.Mesh(new THREE.CylinderGeometry(18, 18, 396, 32), M.sapphire);
+  vial.rotation.z = Math.PI / 2; vial.position.y = 26;
+  bubbleMesh = new THREE.Mesh(new THREE.CapsuleGeometry(11, 38, 8, 16), M.mint);
+  bubbleMesh.rotation.z = Math.PI / 2; bubbleMesh.position.y = 26;
+  levelGroup.add(body, capL, capR, vial, bubbleMesh);
+  for (const dx of [-56, -42, 42, 56]) {
+    const r = new THREE.Mesh(new THREE.TorusGeometry(19.5, 1.3, 8, 32), M.steel);
+    r.rotation.y = Math.PI / 2; r.position.set(dx, 26, 0);
+    levelGroup.add(r);
+  }
+  scene.add(levelGroup);
+
+  // 2. Macro 3D Satin-Brass Balance Wheel + Archimedean Tube Hairspring ("Tiny brass spring")
+  springGroup = new THREE.Group();
+  const baseRing = new THREE.Mesh(new THREE.TorusGeometry(238, 1.8, 10, 140), M.mint);
+  baseRing.rotation.x = -Math.PI / 2; baseRing.position.y = -18;
+  balWheel = makeBalance(M, 178, { screws: 12, mat: 'brass' });
+  balWheel.rotation.x = -Math.PI / 2;
+  hairSpring = new THREE.Mesh(hairspringGeometry(7.5, 18, 134, 1.85), M.gold);
+  hairSpring.rotation.x = -Math.PI / 2; hairSpring.position.y = 14;
+  const pivotPin = new THREE.Mesh(new THREE.CylinderGeometry(8.5, 8.5, 62, 24), M.steel); pivotPin.position.y = 6;
+  const rubyCap = new THREE.Mesh(new THREE.SphereGeometry(15, 24, 14), M.ruby); rubyCap.scale.y = 0.55; rubyCap.position.y = 31;
+  springGroup.add(baseRing, balWheel, hairSpring, pivotPin, rubyCap);
+  scene.add(springGroup);
+})();
+
+function drawCuttingMat(ctx, alpha) {
+  if (alpha <= 0.01) return;
+  ctx.save(); ctx.globalAlpha *= alpha;
+  ctx.strokeStyle = 'rgba(160, 168, 176, 0.075)'; ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let x = 120; x <= 1800; x += 60) { ctx.moveTo(x + 0.5, 90); ctx.lineTo(x + 0.5, 990); }
+  for (let y = 120; y <= 960; y += 60) { ctx.moveTo(120, y + 0.5); ctx.lineTo(1800, y + 0.5); }
+  ctx.stroke();
+
+  const ry = 760;
+  ctx.strokeStyle = 'rgba(160, 168, 176, 0.28)';
+  ctx.beginPath();
+  ctx.moveTo(180, ry + 0.5); ctx.lineTo(1740, ry + 0.5);
+  for (let x = 180; x <= 1740; x += 12) {
+    const maj = (x - 180) % 120 === 0, mid = (x - 180) % 60 === 0;
+    ctx.moveTo(x + 0.5, ry); ctx.lineTo(x + 0.5, ry - (maj ? 16 : mid ? 10 : 5));
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
+function draw(t) {
+  const a = sampleAudio(t);
+  levelGroup.visible = false; springGroup.visible = false;
+  camera.up.set(0, 1, 0);
+
+  let flash = 0, fig = '', caption = '', agents = '1 MASTER';
+  const warmPhase = (t >= 4.82 && t < 6.88);
+  lights.warm.intensity = warmPhase ? 3.8e5 : 0;
+
+  drawVelvetBench(ctx, a, {
+    lampY: 420,
+    lampColor: warmPhase ? '212, 175, 106' : '30, 255, 216',
+    lampStrength: 0.08 + a.bass * 0.04,
+    warmLamp: warmPhase ? 0.065 : 0,
+    gridAlpha: 0,
+  });
+
+  if (t < 2.80) {
+    // Shot A: "Bench clear" — MIND Bot (#1EFFD8) wakes up & scans the velvet mat clean!
+    drawCuttingMat(ctx, easeOutCubic(prog(t, 0.1, 1.1)));
+    const sp = easeInOutCubic(prog(t, 0.88, 2.05));
+    const sweepX = 180 + sp * 1560;
+
+    if (t >= 0.88) {
+      ctx.save();
+      ctx.beginPath(); ctx.rect(180, 320, Math.max(0, sweepX - 180), 420); ctx.clip();
+      ctx.font = fontPx(F_DISP_BLACK, 176);
+      ctx.fillStyle = '#F4F6F8'; ctx.fillText('BENCH', 210, 565);
+      ctx.fillStyle = '#1EFFD8'; ctx.fillText('CLEAR', 960, 565);
+      ctx.font = fontPx(F_MONO, 12.5); ctx.fillStyle = 'rgba(160,168,176,0.72)';
+      ctx.fillText('BOT-01 MIND // BENCH ZEROED · PARTICULATE 0.0 PPM', 216, 622);
+      ctx.restore();
+    }
+    if (t >= 0.88 && t <= 2.35) {
+      drawQCLaserBeam(ctx, sweepX, (t < 2.02 ? 1 : 1 - prog(t, 2.02, 2.35)) * 0.85);
+    }
+
+    // MIND Bot awakens in top-left corner, tracking the laser sweep with its glowing mint eyes!
+    const wake = easeOutExpo(prog(t, 0.35, 1.05));
+    const d = botDance(t, a, 0);
+    drawBotHead(ctx, 270, 240 + (1 - wake) * 40 + d.bobY, {
+      bot: 'MIND', scale: 0.42, tilt: d.tilt,
+      expr: t < 0.75 ? 'sleep' : (d.blinking ? 'blink' : 'focus'),
+      lookX: -0.5 + sp * 1.3, lookY: 0.35,
+      ledPulse: 0.4 + a.beatHit * 0.6, alpha: wake, tag: 'BOT-01 · MIND',
+    });
+    fig = 'FIG. 01A'; caption = 'MIND awakens; the watchmaker’s bench is cleared to zero.';
+  } else if (t < 4.82) {
+    // Shot B: "Velvet flat" — 3D Brass Spirit Level + PULSE Bot (#7CD4FF) calibrating it with IK arm!
+    const k = (t - 2.8) / 2.02;
+    drawCuttingMat(ctx, 0.42);
+    levelGroup.visible = true;
+    const settle = smooth(prog(t, 2.85, 3.65));
+    const tilt = (1 - settle) * 0.12;
+    levelGroup.position.set(0, 16 + (1 - springIn(prog(t, 2.8, 3.35))) * 150, 0);
+    levelGroup.rotation.z = tilt;
+    bubbleMesh.position.x = -tilt * 1150;
+    orbit(camera, new THREE.Vector3(0, 16, 0), 1200 - k * 110, 0.14 - k * 0.22, 0.28);
+
+    S.render();
+    S.compositeDOF(960, 540, 560, 320, 6);
+
+    // 2D PULSE Bot enters cleanly on the left, reaching its IK caliper arm onto the 3D brass end-cap!
+    const capPt = S.toScreen(new THREE.Vector3(-290, levelGroup.position.y, 0));
+    const botIn = easeOutExpo(prog(t, 2.85, 3.40));
+    const d = botDance(t, a, 3);
+    const bx = 265 - (1 - botIn) * 140, by = 520 + d.bobY;
+    drawBotArm(ctx, bx + 42, by + 58, capPt.x - 16, capPt.y, { bot: 'PULSE', bend: 1, len1: 185, len2: 185, tool: 'claw', alpha: botIn });
+    drawBotHead(ctx, bx, by, {
+      bot: 'PULSE', scale: 0.44, tilt: d.tilt, expr: t >= 3.55 ? 'happy' : 'focus',
+      lookX: 0.7, lookY: 0.05, ledPulse: 0.5 + a.beatHit * 0.5, alpha: botIn, tag: 'BOT-04 · PULSE',
+    });
+
+    const bp = S.toScreen(new THREE.Vector3(bubbleMesh.position.x, 42, 0));
+    drawDimensionCallout(ctx, bp.x, bp.y, bp.x + 210, bp.y - 165, 'VELVET FLAT', `INCLINATION ${(tilt * 57.3).toFixed(3)}° · DATUM LOCK`, {
+      accent: t >= 3.51, progress: easeOutCubic(prog(t, 2.89, 3.65)),
+    });
+    fig = 'FIG. 01B'; caption = 'PULSE levels the velvet bench to a thousandth of a degree.';
+  } else if (t < 6.88) {
+    // Shot C: "Tiny brass spring" — 3D Macro Brass Hairspring flanked by MIND (#1EFFD8) + FORGE (#FFB830) collaborating!
+    const k = (t - 4.82) / 2.06;
+    springGroup.visible = true;
+    const drop = springIn(prog(t, 4.85, 5.85));
+    springGroup.position.y = lerp(220, 18, drop);
+    const osc = (t - 5.90) * (t < 5.90 ? 2.4 : 14.0);
+    balWheel.rotation.z = Math.sin(osc) * 0.72;
+    hairSpring.rotation.z = Math.sin(osc) * 0.45;
+    const br = 1 + Math.sin(osc) * 0.055;
+    hairSpring.scale.set(br, br, 1);
+    orbit(camera, new THREE.Vector3(0, 20, 0), 960 - k * 110, -0.38 + k * 0.46, 0.46 - k * 0.08);
+
+    S.render();
+    S.compositeDOF(960, 535, 520, 340, 7);
+
+    // FORGE Bot (right) seats the brass hairspring with tweezers arm; MIND Bot (left) monitors & sends sync pulse!
+    const enter = easeOutExpo(prog(t, 4.90, 5.55));
+    const dM = botDance(t, a, 0), dF = botDance(t, a, 1);
+    const spPt = S.toScreen(new THREE.Vector3(120, 28, 30));
+
+    drawBotArm(ctx, 1630, 610 + dF.bobY, spPt.x + 14, spPt.y, { bot: 'FORGE', bend: -1, len1: 230, len2: 220, tool: 'tweezers', alpha: enter });
+    drawBotHead(ctx, 1660 + (1 - enter) * 140, 540 + dF.bobY, {
+      bot: 'FORGE', scale: 0.46, flipX: true, tilt: -dF.tilt, expr: t >= 5.93 ? 'happy' : 'focus',
+      lookX: 0.6, lookY: 0.15, ledPulse: 0.6 + a.beatHit * 0.4, alpha: enter, tag: 'BOT-02 · FORGE',
+    });
+    drawBotHead(ctx, 260 - (1 - enter) * 140, 540 + dM.bobY, {
+      bot: 'MIND', scale: 0.46, tilt: dM.tilt, expr: dM.blinking ? 'blink' : 'neutral',
+      lookX: 0.75, lookY: 0.05, ledPulse: 0.5 + a.beatHit * 0.5, alpha: enter, tag: 'BOT-01 · MIND',
+    });
+    // Subtle inter-Bot signal pulse between MIND and FORGE once spring oscillates!
+    if (t >= 5.90) drawBotSignal(ctx, 325, 480, 1595, 480, '#1EFFD8', (t - 5.9) * 1.4, 0.75);
+
+    const callPt = S.toScreen(new THREE.Vector3(75, 32, -45));
+    drawDimensionCallout(ctx, callPt.x, callPt.y, callPt.x + 260, callPt.y - 190, 'TINY BRASS SPRING', 'ARCHIMEDEAN COIL · 7.5 TURNS · 28,800 VPH', {
+      accent: t >= 5.93, progress: easeOutCubic(prog(t, 4.93, 5.95)),
+    });
+    fig = 'FIG. 01C'; caption = 'FORGE seats the brass hairspring under MIND’s live telemetry.';
+  } else {
+    // Shot D: "(On the mark)" — BREAKING HOMOGENEITY: HORIZONTAL 4-PORTRAIT BOT ROLL-CALL STRIP!
+    // Four tall architectural vertical portrait panels (NOT a 2x2 quad!) waking all 4 colored Bots in unison!
+    const padX = 64, padY = 92, gap = 18;
+    const colW = (W - padX * 2 - gap * 3) / 4;
+    const colH = H - padY - 196;
+    const tasks = ['DAG ORCHESTRATION', 'MICRO-ASSEMBLY', 'OPTICAL METROLOGY', '120 BPM SYNC'];
+
+    BOTS.forEach((b, i) => {
+      const x = padX + i * (colW + gap);
+      const wake = easeOutExpo(prog(t, 6.89 + i * 0.09, 7.16 + i * 0.09));
+      const d = botDance(t, a, i);
+
+      // Tall portrait card with subtle role-colored top accent strip
+      ctx.fillStyle = '#0C0F14';
+      ctx.fillRect(x, padY, colW, colH);
+      ctx.fillStyle = b.color;
+      ctx.fillRect(x, padY, colW * wake, 4);
+      ctx.strokeStyle = wake > 0.5 ? b.dim : 'rgba(160,168,176,0.16)';
+      ctx.lineWidth = 1.25;
+      ctx.strokeRect(x + 0.5, padY + 0.5, colW - 1, colH - 1);
+
+      // Subtle vertical background role index number
+      ctx.font = fontPx(F_DISP_BLACK, 180);
+      ctx.fillStyle = 'rgba(255,255,255,0.03)';
+      ctx.fillText(`0${i + 1}`, x + 18, padY + 190);
+
+      // Top panel header
+      ctx.font = fontPx(F_MONO_BOLD, 12);
+      ctx.fillStyle = b.color;
+      ctx.fillText(`${b.code}  //  ${b.id}`, x + 22, padY + 38);
+      ctx.textAlign = 'right';
+      ctx.fillStyle = wake > 0.6 ? '#F4F6F8' : 'rgba(160,168,176,0.4)';
+      ctx.fillText(wake > 0.6 ? 'ARMED' : 'BOOT', x + colW - 22, padY + 38);
+      ctx.textAlign = 'left';
+
+      // Large Hero 2D Bot Portrait waking up & nodding to the beat!
+      const bx = x + colW / 2, by = padY + colH * 0.47 + (1 - wake) * 45 + d.bobY;
+      drawBotHead(ctx, bx, by, {
+        bot: b, scale: 0.76 * (0.85 + 0.15 * wake), tilt: d.tilt * 1.4,
+        flipX: i >= 2,
+        expr: wake < 0.35 ? 'sleep' : (i === 2 ? 'loupe' : 'focus'),
+        lookX: i < 2 ? 0.35 : 0.35, lookY: 0,
+        ledPulse: wake, alpha: Math.max(0.12, wake), outlineAccent: wake > 0.7,
+      });
+
+      // Bottom role spec inside portrait bay
+      ctx.font = fontPx(F_MONO_BOLD, 13);
+      ctx.fillStyle = '#F4F6F8';
+      ctx.fillText(b.role, x + 22, padY + colH - 56);
+      ctx.font = fontPx(F_MONO, 11);
+      ctx.fillStyle = 'rgba(160,168,176,0.65)';
+      ctx.fillText(tasks[i], x + 22, padY + colH - 32);
+    });
+
+    // Inter-Bot horizontal sync bus lighting up across all 4 Bots!
+    const busP = easeOutExpo(prog(t, 7.15, 7.65));
+    if (busP > 0) {
+      drawBotSignal(ctx, 290, 260, 1630, 260, '#1EFFD8', (t - 7.15) * 2.2, busP);
+    }
+
+    // Crisp Full-Width Swiss Architectural Footer Strip: "ON THE MARK"
+    const p = easeOutExpo(prog(t, 6.91, 7.22));
+    ctx.fillStyle = '#090B0E';
+    ctx.fillRect(padX, H - 172, W - padX * 2, 108);
+    ctx.strokeStyle = '#1EFFD8';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(padX + 0.5, H - 171.5, W - padX * 2 - 1, 107);
+    ctx.font = fontPx(F_DISP_BLACK, 74);
+    ctx.fillStyle = '#1EFFD8';
+    ctx.fillText('ON THE MARK', padX + 34, H - 94);
+    ctx.textAlign = 'right';
+    ctx.font = fontPx(F_MONO_BOLD, 14);
+    ctx.fillStyle = '#F4F6F8';
+    ctx.fillText('4 AGENTS ARMED  ·  ONE MIND SYNCED  ·  120.0 BPM', W - padX - 34, H - 110);
+    ctx.textAlign = 'left';
+
+    flash = prog(t, 7.86, 8.0) * 0.25;
+    agents = '4 BOTS ARMED';
+  }
+
+  if (fig) drawMonographCaption(ctx, fig, caption, { reveal: easeOutCubic(prog(t % 2.1, 0.1, 1.0)) });
+  drawEditorialChrome(ctx, a, { cal: 'CAL. 01', section: 'PRECISION CALIBRATION', agents });
+
+  S.post.present(t, { bloom: 0.44, halation: 0.20, threshold: 0.80, ca: 1.2, grain: 0.048, vignette: 0.42, zoom: 1 + prog(t, 6.88, 8.0) * 0.035, flash });
+}
+
+window.film = {
+  duration: 8.0,
+  ready,
+  frame(t) { draw(t); },
+};
+</script>
+</body>
+</html>

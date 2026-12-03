@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CAL. 03 — Pre-Chorus (4-Color Bot Parallel Console & Collaborative Bridge Lock)</title>
+<link rel="stylesheet" href="shared/swiss-theme.css">
+<script type="importmap">
+{ "imports": { "three": "./shared/vendor/three.module.js", "three/addons/": "./shared/vendor/addons/" } }
+</script>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<script type="module">
+import { sampleAudio, prog, easeOutCubic, easeOutExpo } from './shared/audio-data.js';
+import {
+  THREE, createStage, makeMaterials, studioLights, shadowCatcher, addCadEdges,
+  makeGear, slabGeometry, makeScrew, orbit, lerp, springIn,
+} from './shared/three-stage.js';
+import {
+  loadEditorialFonts, fontPx, F_DISP_BLACK, F_MONO, F_MONO_BOLD,
+  drawMonographCaption, drawEditorialChrome,
+} from './shared/fonts.js';
+import { BOTS, BOTS_8, drawBotHead, drawBotArm, drawBotSignal, botDance } from './shared/bot-squad.js';
+import { drawVelvetBench, drawDimensionCallout, W, H, CX, CY } from './shared/horology-engine.js';
+
+const OFFSET = 24.0;
+const S = createStage({ fov: 28, exposure: 1.06 });
+const { scene, camera, ctx } = S;
+
+let M, lights, shedGroup, coreG1, coreG2, baysGroup, bridgeSlab, bridgeScrews;
+
+const LOG_LINES = [
+  ['DAG.INIT  #01 -> 4 BOTS', 'ALLOC.PINION 22T -> OK', 'SYNC.CLOCK  120.00 BPM', 'DISPATCH    0.24 ms'],
+  ['FORGE.OP  GEAR_PAIR_B', 'TORQUE.BAL  99.98 %', 'PHASE.LOCK  0.000 rad', 'COMMIT.OK   SHA8F2A'],
+  ['OPTIC.QC  TOL ±0.001mm', 'MACH.CHAMF  45.0 DEG', 'MESH.PLAY   0.000 mm', 'AUDIT.PASS  0.31 ms'],
+  ['PULSE.TX  0xFF1ED8', 'CHECK.BEAT  4.000 Hz', 'BRIDGE.SYNC ARMED', 'READY.LOCK  ALL 4'],
+];
+
+const ready = (async () => {
+  await loadEditorialFonts();
+  M = makeMaterials();
+  lights = studioLights(scene, { key: 2.6, rim: 1.8 });
+
+  const ground = shadowCatcher(M, 9000, 0);
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.y = -34;
+  scene.add(ground);
+
+  shedGroup = new THREE.Group();
+  shedGroup.userData.shells = [];
+  for (let i = 0; i < 4; i++) {
+    const a0 = i * (Math.PI / 2) + 0.14, a1 = (i + 1) * (Math.PI / 2) - 0.14;
+    const sh = new THREE.Shape();
+    sh.absarc(0, 0, 328, a0, a1, false); sh.absarc(0, 0, 232, a1, a0, true); sh.closePath();
+    const m = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 26, bevelEnabled: true, bevelThickness: 2, bevelSize: 2, bevelSegments: 2, curveSegments: 32 }), M.gunmetal);
+    m.translateZ(-13); m.castShadow = true;
+    addCadEdges(m, 0x1effd8, 0.55, 22);
+    m.userData.midA = (a0 + a1) / 2;
+    shedGroup.add(m); shedGroup.userData.shells.push(m);
+  }
+  coreG1 = makeGear(M, { teeth: 34, radius: 202, thickness: 12, spokes: 6, mat: 'steel', mintRing: true });
+  addCadEdges(coreG1.userData.mesh, 0xffffff, 0.22, 26);
+  coreG2 = makeGear(M, { teeth: 20, radius: 112, thickness: 12, spokes: 4, mat: 'brass' });
+  coreG2.position.z = 16;
+  shedGroup.add(coreG1, coreG2); shedGroup.rotation.x = -Math.PI / 2;
+  scene.add(shedGroup);
+
+  baysGroup = new THREE.Group();
+  baysGroup.userData.bays = [];
+  [-480, -160, 160, 480].forEach((bx, i) => {
+    const gA = makeGear(M, { teeth: 22, radius: 92, thickness: 14, spokes: 5, mat: i % 2 === 0 ? 'steel' : 'gunmetal', mintRing: i % 2 === 1 });
+    addCadEdges(gA.userData.mesh, 0xe4eaf0, 0.22, 26);
+    gA.rotation.x = -Math.PI / 2; gA.position.set(bx - 16, 12, -78);
+    const gB = makeGear(M, { teeth: 18, radius: 76, thickness: 14, spokes: 4, mat: i % 2 === 0 ? 'brass' : 'brushed' });
+    gB.rotation.x = -Math.PI / 2; gB.position.set(bx + 20, 12, 74);
+    baysGroup.add(gA, gB);
+    baysGroup.userData.bays.push({ bx, gA, gB });
+  });
+  scene.add(baysGroup);
+
+  bridgeSlab = new THREE.Group();
+  const slab = new THREE.Mesh(slabGeometry(1320, 210, 28, 32), M.titanium);
+  slab.castShadow = true; slab.receiveShadow = true;
+  addCadEdges(slab, 0xffffff, 0.3, 22);
+  const trimT = new THREE.Mesh(new THREE.BoxGeometry(1240, 2.5, 2.5), M.mint); trimT.position.set(0, 88, 15);
+  const trimB = new THREE.Mesh(new THREE.BoxGeometry(1240, 2.5, 2.5), M.mint); trimB.position.set(0, -88, 15);
+  bridgeSlab.add(slab, trimT, trimB);
+
+  bridgeScrews = [];
+  [-480, -160, 160, 480].forEach(bx => {
+    for (const sy of [-64, 64]) {
+      const sc = makeScrew(M, 13, 'steel'); sc.position.set(bx + (sy > 0 ? 78 : -78), sy, 18);
+      bridgeSlab.add(sc); bridgeScrews.push(sc);
+    }
+  });
+  bridgeSlab.rotation.x = -Math.PI / 2;
+  scene.add(bridgeSlab);
+})();
+
+function draw(t) {
+  const g = OFFSET + t;
+  const a = sampleAudio(g);
+  shedGroup.visible = false; baysGroup.visible = false; bridgeSlab.visible = false;
+  camera.up.set(0, 1, 0);
+
+  let flash = 0, shake = [0, 0], fig = '', caption = '', agents = '4 PARALLEL';
+  drawVelvetBench(ctx, a, { lampY: 400, lampStrength: 0.09 + a.kick * 0.04, gridAlpha: 0 });
+
+  if (t < 2.65) {
+    // Shot A: "No extra weight" — FORGE & MIND pull the 3D CAD casing shells away!
+    shedGroup.visible = true;
+    const shed = easeOutExpo(prog(t, 0.65, 2.15));
+    shedGroup.userData.shells.forEach(sh => {
+      const m = sh.userData.midA;
+      sh.position.set(Math.cos(m) * shed * 290, Math.sin(m) * shed * 290, shed * 95);
+      sh.scale.setScalar(Math.max(0.01, 1 - shed * 0.35));
+    });
+    coreG1.rotation.z = a.gearPhase * 1.3; coreG2.rotation.z = -a.gearPhase * 1.9;
+    orbit(camera, new THREE.Vector3(0, 14, 0), 1560 - t * 60, -0.22 + t * 0.2, 0.56);
+    S.render(); S.composite();
+
+    const dM = botDance(t, a, 0), dF = botDance(t, a, 1);
+    drawBotHead(ctx, 270, 520 + dM.bobY, { bot: 'MIND', scale: 0.44, tilt: dM.tilt, expr: 'focus', lookX: 0.7, tag: 'BOT-01 · MIND' });
+    drawBotHead(ctx, 1650, 520 + dF.bobY, { bot: 'FORGE', scale: 0.44, flipX: true, tilt: -dF.tilt, expr: 'focus', lookX: 0.7, tag: 'BOT-02 · FORGE' });
+
+    drawDimensionCallout(ctx, CX + 150, CY - 125, CX + 345, CY - 230, 'NO EXTRA WEIGHT', 'SKELETONIZED CALIBER · MASS -64.0%', {
+      accent: t >= 0.70, progress: easeOutCubic(prog(t, 0.68, 1.45)),
+    });
+    fig = 'FIG. 03A'; caption = 'Non-structural casing milled away; pure torque train.';
+  } else if (t < 6.88) {
+    // Shot B: "Four pairs working / Parallel speed" — 4 COLOR-CODED BOT WORKSTATIONS!
+    // Each column is owned by one distinct colored WanJu Bot (MIND, FORGE, OPTIC, PULSE) working on its 3D gear pair!
+    baysGroup.visible = true;
+    const speedP = easeOutCubic(prog(t, 4.88, 6.75));
+    baysGroup.userData.bays.forEach((b, i) => {
+      const ph = a.gearPhase * (1.3 + speedP * 3.1) + i * 0.9;
+      b.gA.rotation.z = ph; b.gB.rotation.z = -ph * (22 / 18) + 0.16;
+    });
+
+    const padX = 56, padY = 76, gap = 14;
+    const colW = (W - padX * 2 - gap * 3) / 4;
+    const colH = H - padY - 56;
+    const winY = padY + 265, winH = 370;
+
+    const isSpeed = t >= 4.88;
+    const splitP = springIn(prog(t, 4.88, 5.45));
+    const words = isSpeed ? ['PARA', 'LLEL', 'SPEED', '8×'] : ['FOUR', 'PAIRS', 'WORK', 'ING'];
+    const rpm = Math.round(120 + speedP * 360 + a.kick * 40);
+    const tools = ['claw', 'wrench', 'laser', 'oiler'];
+    agents = isSpeed ? '4 PAIRS · 8 BOTS' : '4 WORKSTATIONS';
+
+    baysGroup.userData.bays.forEach((b, i) => {
+      const bot = BOTS[i];
+      const x = padX + i * (colW + gap);
+      const isBeat = i === a.beatInBar;
+
+      ctx.fillStyle = '#0D1014'; ctx.fillRect(x, padY, colW, colH);
+      ctx.fillStyle = bot.color; ctx.fillRect(x, padY, colW, isBeat ? 4 : 2);
+      ctx.strokeStyle = isBeat ? bot.color : 'rgba(160,168,176,0.22)';
+      ctx.lineWidth = isBeat ? 1.5 : 1;
+      ctx.strokeRect(x + 0.5, padY + 0.5, colW - 1, colH - 1);
+
+      // Header bar in Bot's own accent color!
+      ctx.fillStyle = isBeat ? bot.dim : 'rgba(255,255,255,0.03)';
+      ctx.fillRect(x + 1, padY + 2, colW - 2, 34);
+      ctx.font = fontPx(F_MONO_BOLD, 11); ctx.fillStyle = bot.color;
+      ctx.fillText(`${bot.code} // ${bot.id}`, x + 16, padY + 23);
+      ctx.textAlign = 'right'; ctx.fillStyle = '#A0A8B0';
+      ctx.fillText(`${rpm} RPM`, x + colW - 16, padY + 23); ctx.textAlign = 'left';
+
+      // Right half of upper panel: scrolling logs + color-coded Gantt bars
+      const logs = LOG_LINES[i];
+      ctx.font = fontPx(F_MONO, 10);
+      for (let li = 0; li < logs.length; li++) {
+        const yy = padY + 62 + li * 24;
+        const activeRow = (Math.floor(t * 4 + i) % logs.length) === li;
+        ctx.fillStyle = activeRow ? bot.color : 'rgba(196,204,212,0.56)';
+        ctx.fillText(`> ${logs[li]}`, x + 162, yy);
+      }
+      for (let gi = 0; gi < 3; gi++) {
+        const gy = padY + 174 + gi * 12;
+        ctx.fillStyle = 'rgba(255,255,255,0.06)'; ctx.fillRect(x + 16, gy, colW - 32, 5);
+        const start = ((t * (0.45 + gi * 0.16) + i * 0.22) % 0.68);
+        const len = 0.22 + 0.14 * Math.sin(t * 5 + gi + i);
+        ctx.fillStyle = gi === 0 ? bot.color : 'rgba(200,210,220,0.5)';
+        ctx.fillRect(x + 16 + start * (colW - 32), gy, len * (colW - 32), 5);
+      }
+
+      // Recessed 3D mechanical window border
+      ctx.fillStyle = '#07080A'; ctx.fillRect(x + 14, winY, colW - 28, winH);
+      ctx.strokeStyle = bot.dim; ctx.strokeRect(x + 14.5, winY + 0.5, colW - 29, winH - 1);
+
+      // Bottom color-coded waveform + Archivo Black word
+      const wfY = winY + winH + 46;
+      ctx.beginPath();
+      for (let wx = x + 18; wx <= x + colW - 18; wx += 5) {
+        const u = (wx - (x + 18)) / (colW - 36);
+        const amp = (14 + a.kick * 22 + a.bass * 16) * (0.65 + speedP * 0.6);
+        const wy = wfY + Math.sin(u * 18 - t * (14 + i * 2)) * amp * Math.sin(u * Math.PI);
+        if (wx === x + 18) ctx.moveTo(wx, wy); else ctx.lineTo(wx, wy);
+      }
+      ctx.strokeStyle = bot.color; ctx.lineWidth = 1.6; ctx.stroke();
+
+      ctx.font = fontPx(F_DISP_BLACK, 82);
+      ctx.fillStyle = isSpeed ? bot.color : '#F4F6F8';
+      ctx.textAlign = 'center';
+      ctx.fillText(words[i], x + colW / 2, padY + colH - 96);
+      ctx.font = fontPx(F_MONO, 10); ctx.fillStyle = 'rgba(160,168,176,0.6)';
+      ctx.fillText(isSpeed ? `${bot.id} + ${BOTS_8[i + 4].id} · TWIN SYNC` : `${bot.role} · PAIR 0${i + 1}`, x + colW / 2, padY + colH - 28);
+      ctx.textAlign = 'left';
+    });
+
+    // Render the 4 live 3D brushed-metal gear pairs inside the recessed console windows!
+    const views = baysGroup.userData.bays.map((b, i) => {
+      const x = padX + i * (colW + gap) + 15, vw = colW - 30, vh = winH - 2;
+      const cam = new THREE.PerspectiveCamera(32, vw / vh, 2, 20000);
+      orbit(cam, new THREE.Vector3(b.bx, 10, 0), 540 - speedP * 70, (i - 1.5) * 0.16, 0.92 - speedP * 0.12);
+      return { x, y: winY + 1, w: vw, h: vh, camera: cam };
+    });
+    S.renderViews(views);
+    S.composite();
+
+    // Draw each column's live 2D WanJu Bot — and on "Parallel speed" (t >= 4.88), MITOSIS SPLIT 4 -> 8 TWIN BOTS!
+    baysGroup.userData.bays.forEach((b, i) => {
+      const bot = BOTS[i];
+      const twin = BOTS_8[i + 4];
+      const x = padX + i * (colW + gap);
+      const d = botDance(t, a, i);
+      const d2 = botDance(t, a, i + 4);
+      const bx = lerp(x + 84, x + 76, splitP);
+      const by = padY + 102 + d.bobY * 0.6;
+      const aimX = x + colW * 0.42 + Math.sin(t * 7 + i) * 24;
+      const aimY = winY + 118 + Math.cos(t * 6 + i) * 18;
+      drawBotArm(ctx, bx + 18, by + 44, aimX, aimY, { bot, bend: -1, len1: 148, len2: 148, tool: tools[i] });
+      drawBotHead(ctx, bx, by, {
+        bot, scale: lerp(0.34, 0.30, splitP), tilt: d.tilt * 1.2,
+        expr: i === 2 ? 'loupe' : (d.blinking ? 'blink' : 'focus'),
+        lookX: 0.45, lookY: 0.4, ledPulse: 0.5 + a.beatHit * 0.5,
+      });
+
+      // Spawned Twin Sub-Bot emerging cleanly inside the lower-right rim of the 3D gear window (zero log overlap!)
+      if (splitP > 0.02) {
+        const tx = lerp(bx, x + colW - 72, splitP);
+        const ty = lerp(by, winY + winH - 58, splitP) + d2.bobY * 0.5;
+        const aim2X = x + colW * 0.52 - Math.sin(t * 7 + i) * 20;
+        const aim2Y = winY + 235 + Math.cos(t * 6 + i) * 16;
+        drawBotSignal(ctx, bx, by, tx, ty, twin.color, (t * 2.4 + i * 0.25) % 1, 0.65 * splitP);
+        drawBotArm(ctx, tx - 28, ty - 10, aim2X, aim2Y, {
+          bot: twin, bend: 1, len1: 112, len2: 112, tool: tools[(i + 1) % 4], alpha: splitP,
+        });
+        drawBotHead(ctx, tx, ty, {
+          bot: twin, scale: 0.27 * splitP, flipX: true, tilt: -d2.tilt * 1.2,
+          expr: 'happy', lookX: -0.55, lookY: -0.35, ledPulse: 0.8 + a.kick * 0.2, alpha: splitP,
+        });
+      }
+    });
+  } else {
+    // Shot C: "(Lock the bridge)" — ALL 8 COLORED BOTS LINE UP & CLAMP THE 8 TITANIUM BRIDGE SCREWS IN UNISON!
+    baysGroup.visible = true; bridgeSlab.visible = true;
+    const slam = springIn(prog(t, 6.88, 7.45));
+    baysGroup.userData.bays.forEach((b, i) => {
+      const ph = a.gearPhase * 3.8 + i * 0.9;
+      b.gA.rotation.z = ph; b.gB.rotation.z = -ph * (22 / 18) + 0.16;
+    });
+    bridgeSlab.position.set(0, lerp(520, 44, slam), 0);
+    const turn = easeOutCubic(prog(t, 7.05, 7.65)) * Math.PI * 2.2;
+    bridgeScrews.forEach((sc, i) => { sc.rotation.z = turn * (i % 2 ? -1 : 1); });
+
+    const hit = t - 7.12;
+    if (hit >= 0 && hit < 0.25) {
+      const dec = Math.exp(-hit * 15);
+      shake = [Math.sin(hit * 95) * 14 * dec, Math.cos(hit * 110) * 18 * dec];
+    }
+    orbit(camera, new THREE.Vector3(0, 35, 0), 1740 - (t - 6.88) * 160, -0.12 + (t - 6.88) * 0.18, 0.56);
+    S.render(); S.composite();
+
+    const bp = S.toScreen(new THREE.Vector3(0, bridgeSlab.position.y + 18, 0));
+    // All 8 colored Bots (4 leads + 4 spawned twins) stationed across the span clamping all 8 bridge screws!
+    [-615, -440, -265, -90, 90, 265, 440, 615].forEach((ox, i) => {
+      const d = botDance(t, a, i);
+      const bx = CX + ox, by = Math.max(178, bp.y - 236) + (i % 2 ? 22 : -10) + d.bobY;
+      drawBotArm(ctx, bx, by + 48, bx, bp.y - 26, { bot: BOTS_8[i], bend: i < 4 ? 1 : -1, len1: 112, len2: 112, tool: i % 2 ? 'claw' : 'wrench' });
+      drawBotHead(ctx, bx, by, {
+        bot: BOTS_8[i], scale: 0.30, flipX: i >= 4, tilt: d.tilt,
+        expr: t >= 7.35 ? 'check' : 'focus', lookY: 0.55, ledPulse: 1, tag: BOTS_8[i].id,
+      });
+    });
+
+    ctx.save();
+    ctx.font = fontPx(F_DISP_BLACK, 106);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#1EFFD8';
+    ctx.fillText('LOCK THE BRIDGE', bp.x, bp.y);
+    ctx.restore();
+
+    flash = prog(t, 7.75, 8.0) * 0.34;
+    agents = '8 BOTS LOCKED';
+    fig = 'FIG. 03C'; caption = 'Eight paired bots clamp the titanium bridge into unison.';
+  }
+
+  if (fig) drawMonographCaption(ctx, fig, caption);
+  drawEditorialChrome(ctx, a, { cal: 'CAL. 03', section: 'PARALLEL SPEED', agents });
+
+  S.post.present(g, { bloom: 0.46, halation: 0.22, threshold: 0.80, ca: 1.3 + a.kick * 1.1, grain: 0.048, vignette: 0.4, zoom: 1 + a.kick * 0.012, flash, shake });
+}
+
+window.film = {
+  duration: 8.0,
+  ready,
+  frame(t) { draw(t); },
+};
+</script>
+</body>
+</html>

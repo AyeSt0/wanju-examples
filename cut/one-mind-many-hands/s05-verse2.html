@@ -1,0 +1,669 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CAL. 05 — Verse 2 (Metrology Lab, Ivory Comparator, 3D Crown/Rotor & Checksum Schematic)</title>
+<link rel="stylesheet" href="shared/swiss-theme.css">
+<script type="importmap">
+{ "imports": { "three": "./shared/vendor/three.module.js", "three/addons/": "./shared/vendor/addons/" } }
+</script>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<script type="module">
+import { sampleAudio, prog, easeOutCubic, easeInOutCubic, easeOutExpo } from './shared/audio-data.js';
+import {
+  THREE, createStage, makeMaterials, studioLights, shadowCatcher, addCadEdges,
+  makeGear, plateGeometry, slabGeometry, makeScrew, makeConduit, setConduit, conduitPoint,
+  orbit, lerp, smooth, springIn,
+} from './shared/three-stage.js';
+import { buildMovement, poseMovement } from './shared/movement.js';
+import {
+  loadEditorialFonts, fontPx, F_DISP_BLACK, F_MONO, F_MONO_BOLD,
+  drawMonographCaption, drawWitschiScope, drawEditorialChrome, drawSwissPoster,
+} from './shared/fonts.js';
+import { drawVelvetBench, drawDraftingPaper, drawDimensionCallout, drawDataTrace, PALETTE, W, H, CX, CY } from './shared/horology-engine.js';
+import { BOTS, BOTS_8, swarmBot, drawBotHead, drawBotArm, drawBotSignal, botDance } from './shared/bot-squad.js';
+
+const OFFSET = 46.0;
+const S = createStage({ fov: 28, exposure: 1.06 });
+const { scene, camera, ctx } = S;
+
+let M, lights, mv, benchPlate, platePins, regArm, crownGroup, bezelGroup, rotorGroup, horizonRails, hexGroup, hexConduits, hexPackets, dialIndices;
+
+const ready = (async () => {
+  await loadEditorialFonts();
+  M = makeMaterials();
+  lights = studioLights(scene, { key: 2.5, rim: 1.8 });
+
+  const ground = shadowCatcher(M, 9000, 0);
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.y = -32;
+  scene.add(ground);
+
+  mv = buildMovement(M);
+  mv.root.rotation.x = -Math.PI / 2;
+  scene.add(mv.root);
+
+  // Act A: Côtes-de-Genève Mainplate + Brass Dowel Pins + Regulator Arm
+  benchPlate = new THREE.Group();
+  const basePlate = new THREE.Mesh(plateGeometry(320, 16, [[0, 0, 90], [-160, 120, 44], [160, -120, 44]]), M.titanium);
+  basePlate.castShadow = true; basePlate.receiveShadow = true;
+  addCadEdges(basePlate, 0xe4eaf0, 0.22, 26);
+  benchPlate.add(basePlate);
+  for (let i = 0; i < 4; i++) {
+    const a = (i * Math.PI) / 2 + Math.PI / 4;
+    const sc = makeScrew(M, 10.5, i % 2 ? 'steel' : 'gold');
+    sc.position.set(Math.cos(a) * 265, Math.sin(a) * 265, 9);
+    benchPlate.add(sc);
+  }
+  benchPlate.rotation.x = -Math.PI / 2;
+  scene.add(benchPlate);
+
+  platePins = new THREE.Group();
+  for (let i = 0; i < 4; i++) {
+    const a = (i * Math.PI) / 2 + Math.PI / 4;
+    const pin = new THREE.Mesh(new THREE.CylinderGeometry(7.5, 7.5, 52, 20), M.gold);
+    pin.position.set(Math.cos(a) * 265, -4, -Math.sin(a) * 265);
+    pin.castShadow = true;
+    platePins.add(pin);
+  }
+  scene.add(platePins);
+
+  regArm = new THREE.Group();
+  const armBar = new THREE.Mesh(slabGeometry(180, 13, 6, 4), M.gold); armBar.position.x = 70;
+  const armTip = new THREE.Mesh(new THREE.BoxGeometry(28, 5, 7), M.mint); armTip.position.x = 160;
+  regArm.add(armBar, armTip); regArm.rotation.x = -Math.PI / 2;
+  scene.add(regArm);
+
+  // Act B: Fluted Titanium Winding Crown + Bezel Clamp + Skeletonized Tungsten Rotor + Horizon Rails
+  crownGroup = new THREE.Group();
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(10.5, 10.5, 260, 24), M.steel);
+  stem.rotation.z = Math.PI / 2; stem.position.x = -110;
+  const crownHead = new THREE.Mesh(new THREE.CylinderGeometry(58, 58, 72, 32), M.titanium);
+  crownHead.rotation.z = Math.PI / 2; crownHead.position.x = 36; crownHead.castShadow = true;
+  crownGroup.add(stem, crownHead);
+  for (let i = 0; i < 18; i++) {
+    const a = (i / 18) * Math.PI * 2;
+    const fl = new THREE.Mesh(new THREE.BoxGeometry(68, 6.5, 6.5), M.blackSteel);
+    fl.position.set(36, Math.cos(a) * 58, Math.sin(a) * 58); fl.rotation.x = a;
+    crownGroup.add(fl);
+  }
+  const crownRing = new THREE.Mesh(new THREE.TorusGeometry(42, 2.2, 10, 48), M.mint);
+  crownRing.rotation.y = Math.PI / 2; crownRing.position.x = 73;
+  crownGroup.add(crownRing);
+  scene.add(crownGroup);
+
+  bezelGroup = new THREE.Group();
+  const bzOuter = new THREE.Mesh(new THREE.TorusGeometry(348, 22, 20, 128), M.blackSteel); bzOuter.castShadow = true;
+  const bzGasket = new THREE.Mesh(new THREE.TorusGeometry(330, 4, 12, 128), M.mint); bzGasket.position.z = -14;
+  bezelGroup.add(bzOuter, bzGasket); bezelGroup.rotation.x = -Math.PI / 2;
+  scene.add(bezelGroup);
+
+  rotorGroup = new THREE.Group();
+  const rotorShape = new THREE.Shape();
+  rotorShape.absarc(0, 0, 315, -0.88, 0.88, false);
+  rotorShape.absarc(0, 0, 232, 0.88, -0.88, true);
+  rotorShape.closePath();
+  const rotorRim = new THREE.Mesh(new THREE.ExtrudeGeometry(rotorShape, { depth: 18, bevelEnabled: true, bevelThickness: 2, bevelSize: 2, bevelSegments: 2, curveSegments: 48 }), M.titanium);
+  rotorRim.translateZ(-9); rotorRim.castShadow = true;
+  addCadEdges(rotorRim, 0xe4eaf0, 0.25, 25);
+  const spoke1 = new THREE.Mesh(slabGeometry(250, 18, 10, 4), M.steel); spoke1.position.set(115, 78, 0); spoke1.rotation.z = 0.6;
+  const spoke2 = new THREE.Mesh(slabGeometry(250, 18, 10, 4), M.steel); spoke2.position.set(115, -78, 0); spoke2.rotation.z = -0.6;
+  const rotorHub = new THREE.Mesh(new THREE.CylinderGeometry(40, 40, 22, 32), M.gold); rotorHub.rotation.x = Math.PI / 2;
+  const rotorMint = new THREE.Mesh(new THREE.TorusGeometry(274, 2.0, 10, 64, 1.6), M.mint); rotorMint.rotation.z = -0.8; rotorMint.position.z = 11;
+  rotorGroup.add(rotorRim, spoke1, spoke2, rotorHub, rotorMint);
+  rotorGroup.rotation.x = -Math.PI / 2;
+  scene.add(rotorGroup);
+
+  horizonRails = new THREE.Group();
+  for (const x of [-440, -165, 165, 440]) {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(2.5, 2.5, 2400), M.mint);
+    rail.position.set(x, 8, -750);
+    horizonRails.add(rail);
+  }
+  scene.add(horizonRails);
+
+  // Act C: 6-Node Peer-to-Peer Brushed-Steel Verification Hexagon + 12 Standing Baton Indices
+  hexGroup = new THREE.Group();
+  hexGroup.userData.nodes = [];
+  const hexR = 455, nodePts = [];
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    const p = [Math.cos(a) * hexR, 35, -Math.sin(a) * hexR];
+    nodePts.push(p);
+    const g = makeGear(M, { teeth: 20, radius: 74, thickness: 10, spokes: 4, mat: i % 2 === 0 ? 'steel' : 'gunmetal', mintRing: i % 2 === 0 });
+    addCadEdges(g.userData.mesh, 0x1effd8, 0.22, 26);
+    g.rotation.x = -Math.PI / 2; g.position.set(...p);
+    hexGroup.add(g); hexGroup.userData.nodes.push(g);
+  }
+  hexConduits = []; hexPackets = [];
+  for (let i = 0; i < 6; i++) {
+    const p0 = nodePts[i], p1 = nodePts[(i + 1) % 6], p2 = nodePts[(i + 2) % 6];
+    const c1 = makeConduit(M, [p0, [(p0[0] + p1[0]) / 2, 95, (p0[2] + p1[2]) / 2], p1], { radius: 1.8, tension: 0.4 });
+    const c2 = makeConduit(M, [p0, [0, 125, 0], p2], { radius: 1.2, mat: 'mintSoft', tension: 0.5 });
+    hexGroup.add(c1, c2); hexConduits.push(c1, c2);
+    const pk = new THREE.Mesh(new THREE.SphereGeometry(5.5, 12, 8), M.whiteGlow);
+    hexGroup.add(pk); hexPackets.push({ mesh: pk, conduit: c1, offset: i / 6 });
+  }
+  scene.add(hexGroup);
+
+  dialIndices = new THREE.Group();
+  dialIndices.userData.batons = [];
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    const maj = i % 3 === 0;
+    const b = new THREE.Mesh(new THREE.BoxGeometry(maj ? 10 : 6, maj ? 72 : 46, maj ? 22 : 14), maj ? M.mint : M.steel);
+    b.castShadow = true; b.userData.a = a;
+    dialIndices.add(b); dialIndices.userData.batons.push(b);
+  }
+  scene.add(dialIndices);
+})();
+
+function draw(t) {
+  const g = OFFSET + t;
+  const a = sampleAudio(g);
+  benchPlate.visible = false; platePins.visible = false; regArm.visible = false;
+  crownGroup.visible = false; bezelGroup.visible = false; rotorGroup.visible = false;
+  horizonRails.visible = false; hexGroup.visible = false; dialIndices.visible = false;
+  mv.root.visible = true;
+  camera.up.set(0, 1, 0);
+
+  const spin = a.gearPhase * 1.45;
+  lights.warm.intensity = (t >= 2.85 && t < 4.95) ? 3.2e5 : 0;
+  let explode = 0.08, paper = 0, flash = 0, fig = '', caption = '', agents = '4 SYNCED';
+
+  if (t < 2.85) {
+    // A1: "Snap the plate" — Côtes-de-Genève 3D mainplate guided by FORGE + MIND Bots!
+    drawVelvetBench(ctx, a, { lampY: 400, lampStrength: 0.09, gridAlpha: 0 });
+    mv.root.visible = false; benchPlate.visible = true; platePins.visible = true;
+    const snap = springIn(prog(g, 46.95, 47.75));
+    benchPlate.position.set(0, (1 - snap) * 240 + 18, 0);
+    benchPlate.rotation.z = (1 - snap) * 0.22;
+    orbit(camera, new THREE.Vector3(0, 20, 0), 1480 - t * 60, -0.32 + t * 0.14, 0.56);
+    S.render(); S.composite();
+
+    const pp = S.toScreen(benchPlate.position);
+    const dF = botDance(t, a, 1), dM = botDance(t, a, 0);
+    drawBotArm(ctx, 315, 555 + dF.bobY, pp.x - 165, pp.y, { bot: BOTS[1], bend: -1, len1: 270, len2: 260, tool: 'wrench' });
+    drawBotHead(ctx, 260, 515 + dF.bobY, {
+      bot: BOTS[1], scale: 0.54, tilt: dF.tilt, expr: snap > 0.9 ? 'check' : 'focus',
+      lookX: 0.72, lookY: 0.1, ledPulse: 0.7 + a.kick * 0.3, tag: 'BOT-02 · FORGE',
+    });
+    drawBotArm(ctx, 1605, 565 + dM.bobY, pp.x + 165, pp.y, { bot: BOTS[0], bend: 1, len1: 270, len2: 260, tool: 'claw' });
+    drawBotHead(ctx, 1660, 525 + dM.bobY, {
+      bot: BOTS[0], scale: 0.52, flipX: true, tilt: dM.tilt, expr: dM.blinking ? 'blink' : 'neutral',
+      lookX: -0.72, lookY: 0.1, ledPulse: 0.7 + a.kick * 0.3, tag: 'BOT-01 · MIND',
+    });
+    drawBotSignal(ctx, 260, 440, 1660, 440, '#FFB830', (t * 1.3) % 1, 0.45);
+
+    drawDimensionCallout(ctx, CX + 135, CY - 85, CX + 365, CY - 210, 'SNAP THE PLATE', 'CÔTES DE GENÈVE · 4× BRASS DOWELS', {
+      accent: g >= 47.25, progress: easeOutCubic(prog(g, 46.98, 47.65)),
+    });
+    if (g > 47.25 && g < 47.38) flash = (1 - (g - 47.25) / 0.13) * 0.16;
+    fig = 'FIG. 05A'; caption = 'Titanium mainplate snaps flush onto four brass pins.';
+  } else if (t < 4.95) {
+    // A2: "Trim the tension" — Shallow-DOF 3D Macro + FORGE Tweezers Arm + OPTIC Monitoring Witschi Scope!
+    drawVelvetBench(ctx, a, { lampY: 400, lampColor: '212, 175, 106', lampStrength: 0.09, warmLamp: 0.06, gridAlpha: 0 });
+    const k = (t - 2.85) / 2.1;
+    explode = 0.2;
+    const bal = new THREE.Vector3(120, 40, 120);
+    orbit(camera, bal, 720 - k * 110, 0.52 - k * 0.32, 0.52);
+    regArm.visible = true; regArm.position.set(120, 72, 120);
+    regArm.rotation.z = lerp(-0.58, 0.0, smooth(prog(g, 49.0, 50.4)));
+    lights.warm.intensity = 3.2e5;
+    poseMovement(mv, { spin, explode, beat: g * 2, osc: g * Math.PI * 8, gap: 65 });
+    S.render(); S.compositeDOF(960, 520, 520, 340, 7);
+
+    // FORGE trims the brass regulator with tweezers from the right
+    const trim = smooth(prog(g, 49.0, 50.5));
+    const dF = botDance(t, a, 1), dO = botDance(t, a, 2);
+    const rp = S.toScreen(new THREE.Vector3(195, 72, 120));
+    drawBotArm(ctx, 1555, 625 + dF.bobY, rp.x, rp.y, { bot: BOTS[1], bend: -1, len1: 310, len2: 295, tool: 'tweezers' });
+    drawBotHead(ctx, 1615, 585 + dF.bobY, {
+      bot: BOTS[1], scale: 0.56, flipX: true, tilt: dF.tilt, expr: trim > 0.9 ? 'happy' : 'focus',
+      lookX: -0.75, lookY: -0.1, ledPulse: 0.8, tag: 'FORGE · REGULATOR',
+    });
+
+    // Live Swiss Witschi Phase Oscilloscope inset cleanly at bottom-left with OPTIC perched above!
+    drawWitschiScope(ctx, 74, 710, 520, 265, t, a, {
+      label: 'REGULATOR TENSION INTERFEROGRAM', rate: `+${((1 - trim) * 4.2).toFixed(1)} s/d`, amp: '294°', beatErr: `${((1 - trim) * 0.8).toFixed(2)} ms`, convergence: trim,
+    });
+    drawBotHead(ctx, 210, 595 + dO.bobY * 0.6, {
+      bot: BOTS[2], scale: 0.44, tilt: dO.tilt, expr: 'loupe', lookX: 0.45, lookY: 0.65,
+      ledPulse: 0.75 + trim * 0.25, tag: 'OPTIC · AUDIT',
+    });
+    drawDimensionCallout(ctx, CX + 40, CY - 30, CX + 310, CY - 210, 'TRIM THE TENSION', 'HAIRSPRING REGULATOR · 0.000 ms DRIFT', {
+      accent: g >= 49.57, progress: easeOutCubic(prog(g, 48.92, 49.75)),
+    });
+    fig = 'FIG. 05B'; caption = 'Regulator index trims hairspring tension to zero drift.';
+  } else if (t < 6.95) {
+    // B: "(Hairline true)" — BREAK HOMOGENEITY! High-Key Ivory 4-Bot Horizontal Microscope Inspection Strip!
+    paper = 1.0;
+    drawDraftingPaper(ctx, { gridStep: 56, margin: 44, titleBlock: { dwg: 'DWG 05 · ZEISS COMPARATOR', sub: 'TOL ±0.001mm · 4-LENS', note: 'HAIRLINE TRUE', status: 'VERIFIED', sheet: 'SHEET 05 OF 08' } });
+    explode = 0.25;
+    poseMovement(mv, { spin, explode, beat: g * 2, osc: g * Math.PI * 8, gap: 65 });
+
+    // Top archival ink masthead
+    ctx.save();
+    ctx.font = fontPx(F_DISP_BLACK, 72); ctx.fillStyle = '#101216'; ctx.textAlign = 'center';
+    ctx.fillText('HAIRLINE TRUE', CX, 154);
+    ctx.font = fontPx(F_MONO_BOLD, 12); ctx.fillStyle = '#007C66';
+    ctx.fillText('ZEISS 4-AXIS OPTICAL COMPARATOR  ·  TOLERANCE ±0.0005 mm', CX, 182);
+    ctx.restore();
+
+    // 4 circular microscope lenses spaced horizontally across the middle band!
+    const lensY = 615, lensR = 172;
+    const lensXs = [310, 743, 1177, 1610];
+    const camL = new THREE.PerspectiveCamera(28, 1, 2, 20000);
+    orbit(camL, new THREE.Vector3(120, 48, 120), 430, 0.7 + (t - 4.95) * 0.45, 0.85);
+    const camR = new THREE.PerspectiveCamera(28, 1, 2, 20000);
+    orbit(camR, new THREE.Vector3(-150, 48, -118), 430, -0.7 - (t - 4.95) * 0.45, 0.72);
+
+    // Render the 2 live 3D optical lenses off-center and clip them into crisp circular microscope eyepieces!
+    S.renderViews([
+      { x: lensXs[0] - lensR, y: lensY - lensR, w: lensR * 2, h: lensR * 2, camera: camL },
+      { x: lensXs[2] - lensR, y: lensY - lensR, w: lensR * 2, h: lensR * 2, camera: camR },
+    ]);
+
+    // Draw circular clipped 3D lenses for slots 0 and 2
+    for (const idx of [0, 2]) {
+      const lx = lensXs[idx];
+      ctx.save();
+      ctx.beginPath(); ctx.arc(lx, lensY, lensR, 0, Math.PI * 2); ctx.clip();
+      ctx.fillStyle = '#12151B'; ctx.fillRect(lx - lensR, lensY - lensR, lensR * 2, lensR * 2);
+      S.composite();
+      ctx.restore();
+    }
+
+    // Draw crisp archival ink micron vernier dials for slots 1 and 3
+    for (const [idx, sub, metric] of [[1, 'MICRON PROFILE', '±0.0004 mm'], [3, 'PHASE COHERENCE', '0.000 ms']]) {
+      const lx = lensXs[idx];
+      ctx.save();
+      ctx.beginPath(); ctx.arc(lx, lensY, lensR, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(222,216,202,0.55)'; ctx.fill();
+      for (const rr of [46, 94, 142]) {
+        ctx.beginPath(); ctx.arc(lx, lensY, rr, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(16,18,22,0.22)'; ctx.lineWidth = 1; ctx.stroke();
+      }
+      // Animated vernier laser curve inside circular reticle
+      ctx.beginPath();
+      for (let i = 0; i <= 60; i++) {
+        const ang = (i / 60) * Math.PI * 2;
+        const rad = 104 + Math.sin(ang * 6 + t * 5 + idx) * 14 * (0.4 + a.kick * 0.6);
+        const px = lx + Math.cos(ang) * rad, py = lensY + Math.sin(ang) * rad;
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.strokeStyle = BOTS[idx].ink; ctx.lineWidth = 2.2; ctx.stroke();
+      ctx.font = fontPx(F_MONO_BOLD, 16); ctx.fillStyle = '#101216'; ctx.textAlign = 'center';
+      ctx.fillText(metric, lx, lensY + 5);
+      ctx.font = fontPx(F_MONO, 10); ctx.fillStyle = BOTS[idx].ink;
+      ctx.fillText(sub, lx, lensY + 26);
+      ctx.restore();
+    }
+
+    // Shared Zeiss circular brass/ink bezel rings, vernier tick marks, crosshairs & 4 peering ink-chassis Bots!
+    const lensLabels = ['01 // BALANCE', '02 // MICRON', '03 // ESCAPE', '04 // PHASE'];
+    lensXs.forEach((lx, i) => {
+      const d = botDance(t, a, i);
+      // Outer circular optical housing + hairline reticle
+      ctx.save();
+      ctx.beginPath(); ctx.arc(lx, lensY, lensR, 0, Math.PI * 2);
+      ctx.strokeStyle = '#101216'; ctx.lineWidth = 2.6; ctx.stroke();
+      ctx.beginPath(); ctx.arc(lx, lensY, lensR + 10, 0, Math.PI * 2);
+      ctx.strokeStyle = BOTS[i].ink; ctx.lineWidth = 1.2; ctx.stroke();
+      // Vernier ticks around lens perimeter
+      for (let k = 0; k < 24; k++) {
+        const ang = (k / 24) * Math.PI * 2;
+        const r0 = lensR + 10, r1 = lensR + (k % 3 === 0 ? 20 : 15);
+        ctx.beginPath();
+        ctx.moveTo(lx + Math.cos(ang) * r0, lensY + Math.sin(ang) * r0);
+        ctx.lineTo(lx + Math.cos(ang) * r1, lensY + Math.sin(ang) * r1);
+        ctx.strokeStyle = 'rgba(16,18,22,0.45)'; ctx.lineWidth = 1; ctx.stroke();
+      }
+      // Crosshair inside lens
+      ctx.strokeStyle = i % 2 === 0 ? 'rgba(30,255,216,0.52)' : 'rgba(16,18,22,0.28)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(lx - lensR + 16, lensY); ctx.lineTo(lx + lensR - 16, lensY);
+      ctx.moveTo(lx, lensY - lensR + 16); ctx.lineTo(lx, lensY + lensR - 16);
+      ctx.stroke();
+      // Label pill below lens
+      ctx.font = fontPx(F_MONO_BOLD, 12); ctx.fillStyle = '#101216'; ctx.textAlign = 'center';
+      ctx.fillText(lensLabels[i], lx, lensY + lensR + 40);
+      ctx.restore();
+
+      // Ink-chassis 2D Bot peering directly down into its Zeiss lens + adjusting vernier rim!
+      const by = 325 + d.bobY * 0.7;
+      drawBotArm(ctx, lx + 44, by + 42, lx + lensR * 0.65, lensY - lensR * 0.72, {
+        bot: BOTS[i], bend: 1, len1: 115, len2: 115, tool: i === 2 ? 'laser' : 'tweezers', paper: true,
+      });
+      drawBotHead(ctx, lx, by, {
+        bot: BOTS[i], scale: 0.48, tilt: d.tilt, expr: i === 2 ? 'loupe' : (d.blinking ? 'blink' : 'focus'),
+        lookX: 0, lookY: 0.8, ledPulse: 0.85, paper: true, tag: `${BOTS[i].code} · ${BOTS[i].id}`,
+      });
+    });
+    agents = '4-LENS MICROSCOPE';
+  } else if (t < 10.95) {
+    // C: "Pass the crown" — FORGE passes to PULSE who threads the real 3D fluted titanium crown!
+    drawVelvetBench(ctx, a, { lampY: 400, lampStrength: 0.10 + a.kick * 0.04, gridAlpha: 0 });
+    const k = (t - 6.95) / 4.0;
+    explode = 0.12;
+    crownGroup.visible = true;
+    const slide = springIn(prog(g, 53.0, 55.6));
+    crownGroup.position.set(lerp(640, 365, slide), 24, 0);
+    crownGroup.rotation.x = g * 3.2;
+    poseMovement(mv, { spin, explode, beat: g * 2, osc: g * Math.PI * 8, gap: 65 });
+    orbit(camera, new THREE.Vector3(240, 22, 0), 1160 - k * 140, 0.30 - k * 0.26, 0.24);
+    S.render(); S.composite();
+
+    const cp = S.toScreen(crownGroup.position);
+    const dF = botDance(t, a, 1), dP = botDance(t, a, 3);
+    drawBotSignal(ctx, 250, 320, 1650, 530, '#7CD4FF', (t * 1.5) % 1, 0.7);
+    drawBotHead(ctx, 250, 320 + dF.bobY, {
+      bot: BOTS[1], scale: 0.46, tilt: dF.tilt, expr: 'happy', lookX: 0.7, lookY: 0.2,
+      ledPulse: 0.8, tag: 'FORGE · HANDOFF',
+    });
+    drawBotArm(ctx, 1590, 575 + dP.bobY, cp.x + 35, cp.y, {
+      bot: BOTS[3], bend: -1, len1: 265, len2: 245, tool: 'wrench',
+    });
+    drawBotHead(ctx, 1650, 535 + dP.bobY, {
+      bot: BOTS[3], scale: 0.56, flipX: true, tilt: dP.tilt, expr: slide > 0.85 ? 'check' : 'focus',
+      lookX: -0.75, lookY: 0.05, ledPulse: 0.8 + a.kick * 0.2, tag: 'PULSE · STEM CLUTCH',
+    });
+
+    drawDimensionCallout(ctx, cp.x, cp.y - 45, cp.x - 260, cp.y - 210, 'PASS THE CROWN', 'FLUTED GRADE-5 TITANIUM · KEYLESS WORKS', {
+      accent: g >= 54.0, progress: easeOutCubic(prog(g, 52.98, 53.85)), align: 'right',
+    });
+    if (g > 53.95 && g < 54.12) flash = (1 - (g - 53.95) / 0.17) * 0.26;
+    fig = 'FIG. 05C'; caption = 'Fluted titanium winding crown engages the stem clutch.';
+  } else if (t < 12.90) {
+    // D: "(Seal the bezel / Pressure checked)" — BREAK HOMOGENEITY! Circular 360° Radial Hydraulic Pressure Ring + 4 Bots Pushing Inward!
+    drawVelvetBench(ctx, a, { lampY: CY, lampStrength: 0.10, gridAlpha: 0 });
+    bezelGroup.visible = true;
+    const clamp = springIn(prog(t, 10.95, 11.45));
+    const pressP = smooth(prog(t, 10.95, 11.48));
+    bezelGroup.position.y = lerp(190, 48, clamp);
+    poseMovement(mv, { spin, explode: 0.06, beat: g * 2, osc: g * Math.PI * 8, gap: 65 });
+
+    // Overhead centered 3D hero camera looking straight down onto the sealing bezel!
+    camera.position.set(0, 1940 - clamp * 120, 15);
+    camera.up.set(0, 0, -1);
+    camera.lookAt(0, 20, 0);
+    S.render(); S.composite();
+
+    // 360° Circular 10-ATM Radial Hydraulic Pressure Gauge Ring surrounding the 3D bezel!
+    ctx.save();
+    const rIn = 338, rOut = 382;
+    ctx.beginPath(); ctx.arc(CX, CY, rIn - 12, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(160,168,176,0.22)'; ctx.lineWidth = 1; ctx.stroke();
+    ctx.beginPath(); ctx.arc(CX, CY, rOut + 14, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(30,255,216,0.32)'; ctx.lineWidth = 1.2; ctx.stroke();
+
+    const activeTicks = Math.round(pressP * 60);
+    for (let i = 0; i < 60; i++) {
+      const ang = (i / 60) * Math.PI * 2 - Math.PI / 2;
+      const lit = i < activeTicks;
+      const maj = i % 5 === 0;
+      ctx.beginPath();
+      ctx.moveTo(CX + Math.cos(ang) * rIn, CY + Math.sin(ang) * rIn);
+      ctx.lineTo(CX + Math.cos(ang) * (maj ? rOut + 8 : rOut), CY + Math.sin(ang) * (maj ? rOut + 8 : rOut));
+      ctx.strokeStyle = lit ? '#1EFFD8' : 'rgba(160,168,176,0.18)';
+      ctx.lineWidth = maj ? 3 : 1.8;
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // 8-BOT HYDRAULIC CLAMPING RING (4 -> 8 mitosis around the top & bottom arcs, keeping left/right text 100% clear!)
+    const ringAngles = [
+      -Math.PI * 0.78, -Math.PI * 0.60, -Math.PI * 0.40, -Math.PI * 0.22,
+       Math.PI * 0.78,  Math.PI * 0.60,  Math.PI * 0.40,  Math.PI * 0.22,
+    ];
+    const tools8 = ['wrench', 'claw', 'wrench', 'claw', 'laser', 'wrench', 'oiler', 'claw'];
+    ringAngles.forEach((ang, idx) => {
+      const isSub = idx === 1 || idx === 2 || idx === 5 || idx === 6;
+      const pop = springIn(prog(t, isSub ? 11.18 : 10.95, isSub ? 11.55 : 11.35));
+      if (pop <= 0.01) return;
+      const d = botDance(t, a, idx);
+      const radX = lerp(610, 520, clamp);
+      const radY = lerp(475, 435, clamp);
+      const bx = CX + Math.cos(ang) * radX;
+      const by = CY + Math.sin(ang) * radY + d.bobY * 0.4;
+      const flip = bx > CX;
+      const tx = CX + Math.cos(ang) * 290;
+      const ty = CY + Math.sin(ang) * 290;
+      drawBotArm(ctx, bx + (flip ? -32 : 32), by + (by < CY ? 26 : -26), tx, ty, {
+        bot: BOTS_8[idx], bend: flip ? 1 : -1, len1: 145, len2: 140, tool: tools8[idx], alpha: pop,
+      });
+      drawBotHead(ctx, bx, by, {
+        bot: BOTS_8[idx], scale: (isSub ? 0.34 : 0.42) * pop, flipX: flip, tilt: d.tilt,
+        expr: g >= 57.0 ? 'check' : 'focus',
+        lookX: flip ? -0.7 : 0.7, lookY: by < CY ? 0.65 : -0.65,
+        ledPulse: 0.7 + pressP * 0.3, alpha: pop, tag: BOTS_8[idx].id,
+      });
+    });
+
+    // Clean left & right editorial pressure readouts (zero center box occlusion!)
+    const isChecked = g >= 57.0;
+    ctx.save();
+    ctx.font = fontPx(F_MONO_BOLD, 12); ctx.fillStyle = '#1EFFD8';
+    ctx.fillText('HERMETIC CHAMBER', 86, 480);
+    ctx.font = fontPx(F_DISP_BLACK, 64); ctx.fillStyle = '#F4F6F8';
+    ctx.fillText(isChecked ? 'PRESSURE' : 'SEAL THE', 84, 545);
+    ctx.fillStyle = '#1EFFD8';
+    ctx.fillText(isChecked ? 'CHECKED' : 'BEZEL', 84, 608);
+
+    ctx.textAlign = 'right';
+    ctx.font = fontPx(F_MONO_BOLD, 12); ctx.fillStyle = '#A0A8B0';
+    ctx.fillText('HYDROSTATIC LOAD', W - 86, 480);
+    ctx.font = fontPx(F_DISP_BLACK, 72); ctx.fillStyle = '#1EFFD8';
+    ctx.fillText(`${(pressP * 10.0).toFixed(1)} BAR`, W - 84, 552);
+    ctx.font = fontPx(F_MONO, 12); ctx.fillStyle = '#DCE2E8';
+    ctx.fillText(isChecked ? 'LEAK RATE  0.000 μm/s  [PASS]' : 'COMPRESSING GASKET 360°', W - 86, 592);
+    ctx.restore();
+    agents = '10 ATM RADIAL SEAL';
+  } else if (t < 16.65) {
+    // E: "Wrist in motion" (3D swinging tungsten rotor + PULSE Bot) -> "(Eyes ahead)" (4-Bot Horizon Lock!)
+    drawVelvetBench(ctx, a, { lampY: 400, lampStrength: 0.10 + a.kick * 0.04, gridAlpha: 0 });
+    rotorGroup.visible = true;
+    rotorGroup.position.y = 78;
+    rotorGroup.rotation.z = Math.sin((t - 12.9) * 3.8) * 1.45 + a.gearPhase * 0.35;
+    poseMovement(mv, { spin, explode: 0.05, beat: g * 2, osc: g * Math.PI * 8, gap: 65 });
+
+    if (t < 14.90) {
+      const k = (t - 12.9) / 2.0;
+      orbit(camera, new THREE.Vector3(0, 36, 0), 1440 - k * 110, -0.26 + k * 0.52, 0.72);
+      S.render(); S.composite();
+      const dP = botDance(t, a, 3);
+      drawBotHead(ctx, 270, 520 + dP.bobY, {
+        bot: BOTS[3], scale: 0.56, tilt: Math.sin((t - 12.9) * 3.8) * 0.14,
+        expr: 'happy', lookX: 0.75, lookY: 0, ledPulse: 0.8 + a.kick * 0.2, tag: 'PULSE · KINETIC SYNC',
+      });
+      drawDimensionCallout(ctx, CX + 170, CY - 90, CX + 390, CY - 230, 'WRIST IN MOTION', 'SKELETONIZED TUNGSTEN AUTOMATIC ROTOR', {
+        accent: true, progress: easeOutCubic(prog(g, 58.94, 59.75)),
+      });
+      fig = 'FIG. 05E'; caption = 'Bi-directional tungsten rotor harvests kinetic momentum.';
+    } else {
+      const k = (t - 14.9) / 1.75;
+      horizonRails.visible = true;
+      drawSwissPoster(ctx, ['EYES AHEAD'], { cy: 330, size: 190, accentIdx: 0, alpha: easeOutExpo(prog(g, 60.95, 61.35)) * 0.92 });
+      orbit(camera, new THREE.Vector3(0, 75, -340), 1140 - k * 220, 0.0, 0.09);
+      S.render(); S.composite();
+
+      // All 4 colored Bots aligned along the 4 horizon tracks, eyes locked forward!
+      const hx = [370, 760, 1160, 1550];
+      hx.forEach((x, i) => {
+        const bp = easeOutExpo(prog(t, 14.92 + i * 0.05, 15.32 + i * 0.05));
+        const d = botDance(t, a, i);
+        drawBotHead(ctx, x, lerp(860, 685, bp) + d.bobY * 0.6, {
+          bot: BOTS[i], scale: 0.50, tilt: d.tilt * 0.5, expr: 'focus',
+          lookX: 0, lookY: -0.25, ledPulse: 0.85, alpha: bp, tag: BOTS[i].id,
+        });
+      });
+      fig = 'FIG. 05F'; caption = 'Four synchronized agent vectors locked on the horizon.';
+    }
+  } else {
+    // F: "No wasted signal" / "Right on time" / "(Dial clear)" — BREAK HOMOGENEITY!
+    // PURE 2D SWISS CYBERNETIC MULTI-BOT RELAY NETWORK (clean stylistic contrast before Breakdown!)
+    // + Rising 3D Dial Batons burst ONLY at the final "DIAL CLEAR" climax (g >= 66.70)!
+    drawVelvetBench(ctx, a, { lampY: CY, lampStrength: 0.09 + a.kick * 0.04, gridAlpha: 0 });
+    mv.root.visible = false;
+    const lp = prog(t, 16.65, 24.00);
+    const dialClearP = easeOutExpo(prog(g, 66.70, 67.35));
+
+    // Crisp architectural PCB circuit grid background
+    ctx.save();
+    ctx.strokeStyle = 'rgba(30,255,216,0.055)'; ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let x = 96; x <= 1824; x += 64) { ctx.moveTo(x + 0.5, 96); ctx.lineTo(x + 0.5, 984); }
+    for (let y = 96; y <= 984; y += 64) { ctx.moveTo(96, y + 0.5); ctx.lineTo(1824, y + 0.5); }
+    ctx.stroke();
+
+    // 4 -> 8 -> 12 BOT HOROLOGICAL CLOCKFACE RELAY MITOSIS!
+    // Starts with 4 cardinal Bots (12, 3, 6, 9 o'clock), then spawns 8 flanking nodes into a full 12-Bot clockface ring!
+    const mitosis8 = springIn(prog(t, 17.55, 18.25));
+    const mitosis12 = springIn(prog(t, 18.35, 19.05));
+    const rx = lerp(685, 790, dialClearP);
+    const ry = lerp(355, 405, dialClearP);
+    const nodes = [];
+    for (let h = 0; h < 12; h++) {
+      const ang = (h / 12) * Math.PI * 2 - Math.PI / 2;
+      const isCore4 = h % 3 === 0;
+      const isWave8 = h % 3 === 1;
+      const pop = isCore4 ? 1.0 : (isWave8 ? mitosis8 : mitosis12);
+      // Spawn each child smoothly out from its parent cardinal Bot!
+      const parentH = Math.floor(h / 3) * 3;
+      const pAng = (parentH / 12) * Math.PI * 2 - Math.PI / 2;
+      const curAng = lerp(pAng, ang, pop);
+      const nx = CX + Math.cos(curAng) * rx;
+      const ny = CY + Math.sin(curAng) * ry;
+      nodes.push({ h, bot: swarmBot(h), x: nx, y: ny, pop, isCore4, flip: nx > CX + 20 });
+    }
+
+    // Perimeter 12-Bot relay bus + radial atomic clock spokes!
+    const beatStep = Math.floor((t - 16.65) * 6) % 12;
+    const hopFrac = ((t - 16.65) * 6) % 1;
+    const traceP = easeOutCubic(prog(t, 16.65, 17.45));
+    for (let h = 0; h < 12; h++) {
+      const nA = nodes[h];
+      const nB = nodes[(h + 1) % 12];
+      if (nA.pop < 0.1 || nB.pop < 0.1) continue;
+      const isHot = h === beatStep || h === (beatStep + 6) % 12;
+      drawDataTrace(ctx, [[nA.x, nA.y], [nB.x, nB.y]], traceP, isHot ? hopFrac : (t * 1.1 + h * 0.08) % 1, {
+        color: nA.bot.color, width: isHot ? 2.4 : 1.2, alpha: (isHot ? 0.92 : 0.36) * Math.min(nA.pop, nB.pop) * (1 - dialClearP * 0.35), packets: isHot ? 2 : 1,
+      });
+      // Radial spoke into center hub
+      drawDataTrace(ctx, [[nA.x, nA.y], [CX, CY]], traceP, (t * 1.4 + h * 0.08) % 1, {
+        color: nA.bot.color, width: 1.0, alpha: 0.24 * nA.pop * (1 - dialClearP * 0.6), packets: isHot ? 1 : 0,
+      });
+    }
+
+    // Center Swiss Chronograph Phase-Lock Hub (pure crisp 2D vector precision!)
+    if (dialClearP < 0.85) {
+      const hubA = 1 - dialClearP;
+      ctx.save(); ctx.globalAlpha = hubA;
+      ctx.beginPath(); ctx.arc(CX, CY, 198, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(9,11,15,0.92)'; ctx.fill();
+      ctx.strokeStyle = 'rgba(30,255,216,0.45)'; ctx.lineWidth = 1.5; ctx.stroke();
+
+      // 60 micro-second ticks around center phase hub
+      for (let i = 0; i < 60; i++) {
+        const ang = (i / 60) * Math.PI * 2 - Math.PI / 2;
+        const maj = i % 5 === 0;
+        ctx.beginPath();
+        ctx.moveTo(CX + Math.cos(ang) * (maj ? 168 : 178), CY + Math.sin(ang) * (maj ? 168 : 178));
+        ctx.lineTo(CX + Math.cos(ang) * 190, CY + Math.sin(ang) * 190);
+        ctx.strokeStyle = maj ? '#1EFFD8' : 'rgba(160,168,176,0.35)';
+        ctx.lineWidth = maj ? 2 : 1; ctx.stroke();
+      }
+      // Rotating radar/chronograph sweep hand synced to 120 BPM
+      const swA = ((t - 16.65) * Math.PI * 2) - Math.PI / 2;
+      ctx.beginPath(); ctx.moveTo(CX, CY);
+      ctx.lineTo(CX + Math.cos(swA) * 162, CY + Math.sin(swA) * 162);
+      ctx.strokeStyle = '#1EFFD8'; ctx.lineWidth = 2.4; ctx.stroke();
+      ctx.beginPath(); ctx.arc(CX, CY, 6, 0, Math.PI * 2); ctx.fillStyle = '#FFFFFF'; ctx.fill();
+
+      // Clean center lyric headline inside the phase hub
+      const isTime = g >= 64.65;
+      const activeCount = mitosis12 > 0.5 ? 12 : (mitosis8 > 0.5 ? 8 : 4);
+      ctx.textAlign = 'center';
+      ctx.font = fontPx(F_MONO_BOLD, 11); ctx.fillStyle = '#1EFFD8';
+      ctx.fillText(isTime ? `12-BOT CLOCKFACE LOCK · Δt 0.000 ms` : `${activeCount}-BOT CHECKSUM MESH · 0.00% LOSS`, CX, CY - 58);
+      ctx.font = fontPx(F_DISP_BLACK, 44); ctx.fillStyle = '#F4F6F8';
+      ctx.fillText(isTime ? 'RIGHT ON' : 'NO WASTED', CX, CY + 12);
+      ctx.fillStyle = '#1EFFD8';
+      ctx.fillText(isTime ? 'TIME' : 'SIGNAL', CX, CY + 58);
+      ctx.font = fontPx(F_MONO, 11); ctx.fillStyle = '#A0A8B0';
+      ctx.fillText(`NODES ${activeCount}/12  ·  CRC 0x${(Math.floor(t * 240) % 65536).toString(16).toUpperCase().padStart(4, '0')}`, CX, CY + 104);
+      ctx.restore();
+    }
+
+    // Draw all 12 Bots around the horological clockface ring, eyes tracking the active relay pulse!
+    const receiverIdx = (beatStep + 1) % 12;
+    nodes.forEach((nd) => {
+      if (nd.pop <= 0.02) return;
+      const d = botDance(t, a, nd.h);
+      const isHot = nd.h === receiverIdx || nd.h === (receiverIdx + 6) % 12;
+      const by = nd.y + d.bobY * 0.5;
+      const boxW = nd.isCore4 ? 148 : 114, boxH = nd.isCore4 ? 106 : 84;
+      ctx.save();
+      ctx.globalAlpha = nd.pop;
+      ctx.fillStyle = 'rgba(10,13,18,0.88)';
+      ctx.fillRect(nd.x - boxW / 2, by - boxH / 2, boxW, boxH);
+      ctx.strokeStyle = isHot ? nd.bot.color : 'rgba(160,168,176,0.24)';
+      ctx.lineWidth = isHot ? 1.8 : 1;
+      ctx.strokeRect(nd.x - boxW / 2 + 0.5, by - boxH / 2 + 0.5, boxW - 1, boxH - 1);
+      drawBotHead(ctx, nd.x, by - 4, {
+        bot: nd.bot, scale: (nd.isCore4 ? 0.34 : 0.27) * nd.pop, flipX: nd.flip, tilt: d.tilt,
+        expr: dialClearP > 0.3 ? 'check' : (isHot ? 'happy' : 'focus'),
+        lookX: (CX - nd.x) / 900, lookY: (CY - nd.y) / 500,
+        ledPulse: isHot ? 1.0 : 0.45, tag: nd.isCore4 ? nd.bot.id : `N${String(nd.h + 1).padStart(2, '0')}`,
+      });
+      ctx.restore();
+    });
+    ctx.restore();
+
+    // At g >= 66.70 ("DIAL CLEAR"): Crisp 3D standing baton indices + radial light burst + giant poster slam into Breakdown!
+    if (g >= 66.65) {
+      const dialP = springIn(prog(g, 66.7, 67.6));
+      dialIndices.visible = true;
+      dialIndices.userData.batons.forEach(b => {
+        const ang = b.userData.a, r = lerp(490, 320, dialP);
+        b.position.set(Math.cos(ang) * r, 46 * dialP, -Math.sin(ang) * r);
+        b.rotation.set(0, ang, 0); b.scale.setScalar(Math.max(0.01, dialP));
+      });
+      orbit(camera, new THREE.Vector3(0, 30, 0), lerp(1550, 1260, dialClearP), -0.15 + dialClearP * 0.35, 0.42);
+      drawSwissPoster(ctx, ['DIAL CLEAR'], { cy: CY, size: 158, accentIdx: 0, alpha: dialClearP * 0.94, scale: 0.92 + 0.08 * dialClearP });
+      S.render(); S.composite();
+    }
+
+    if (t > 23.68) flash = prog(t, 23.68, 24.0) * 0.36;
+    agents = mitosis12 > 0.5 ? '12-BOT CLOCK MESH' : (mitosis8 > 0.5 ? '8-BOT MESH' : '4-BOT RELAY');
+    fig = 'FIG. 05G'; caption = 'Four bots split into a twelve-node clockface checksum ring.';
+  }
+
+  if (fig && paper < 0.5) drawMonographCaption(ctx, fig, caption, { paper: false });
+  drawEditorialChrome(ctx, a, { cal: 'CAL. 05', section: 'COLLABORATIVE EVOLUTION', agents, paper: paper > 0.5 });
+
+  S.post.present(g, {
+    bloom: paper > 0.5 ? 0.14 : 0.48,
+    halation: paper > 0.5 ? 0 : 0.24,
+    threshold: 0.80,
+    ca: paper > 0.5 ? 0.4 : 1.2 + a.kick * 1.0,
+    grain: paper > 0.5 ? 0.036 : 0.048,
+    vignette: paper > 0.5 ? 0.18 : 0.42,
+    paper,
+    zoom: 1 + a.kick * 0.009,
+    flash,
+  });
+}
+
+window.film = {
+  duration: 24.0,
+  ready,
+  frame(t) { draw(t); },
+};
+</script>
+</body>
+</html>

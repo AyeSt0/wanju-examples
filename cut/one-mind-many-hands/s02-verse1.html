@@ -1,0 +1,341 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CAL. 02 — Verse 1 (Patent Blueprint Bots, Asymmetric Bento Scope & Macro Ruby Crew)</title>
+<link rel="stylesheet" href="shared/swiss-theme.css">
+<script type="importmap">
+{ "imports": { "three": "./shared/vendor/three.module.js", "three/addons/": "./shared/vendor/addons/" } }
+</script>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<script type="module">
+import { sampleAudio, prog, easeOutCubic, easeInOutCubic, easeOutExpo } from './shared/audio-data.js';
+import {
+  THREE, createStage, makeMaterials, studioLights, shadowCatcher, addCadEdges,
+  makeGear, plateGeometry, makeScrew, makeConduit, setConduit, conduitPoint,
+  orbit, lerp, smooth, springIn,
+} from './shared/three-stage.js';
+import { buildMovement, poseMovement, AGENT_ANGLES } from './shared/movement.js';
+import {
+  loadEditorialFonts, fontPx, F_DISP_BLACK, F_MONO, F_MONO_BOLD,
+  drawMonographCaption, drawWitschiScope, drawEditorialChrome,
+} from './shared/fonts.js';
+import { BOTS, drawBotHead, drawBotArm, drawBotSignal, botDance } from './shared/bot-squad.js';
+import { drawVelvetBench, drawDraftingPaper, drawDimensionCallout, W, H, CX, CY } from './shared/horology-engine.js';
+
+const OFFSET = 8.0;
+const S = createStage({ fov: 28, exposure: 1.06 });
+const { scene, camera, ctx } = S;
+
+let M, lights, mv, loupeGroup, conduits, packets, macroPlate, tweezers, rubyBall, oilerNeedle, oilDrop, oilRipples;
+
+const ready = (async () => {
+  await loadEditorialFonts();
+  M = makeMaterials();
+  lights = studioLights(scene, { key: 2.5, rim: 1.8 });
+
+  const ground = shadowCatcher(M, 9000, 0);
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.y = -30;
+  scene.add(ground);
+
+  mv = buildMovement(M, { withBezel: false });
+  mv.root.rotation.x = -Math.PI / 2;
+  scene.add(mv.root);
+
+  loupeGroup = new THREE.Group();
+  const housing = new THREE.Mesh(new THREE.CylinderGeometry(168, 198, 90, 64, 1, true), M.blackSteel); housing.castShadow = true;
+  const topRim = new THREE.Mesh(new THREE.TorusGeometry(168, 8.5, 16, 72), M.brass); topRim.rotation.x = Math.PI / 2; topRim.position.y = 45;
+  const botRim = new THREE.Mesh(new THREE.TorusGeometry(198, 6.5, 16, 72), M.steel); botRim.rotation.x = Math.PI / 2; botRim.position.y = -45;
+  const lens = new THREE.Mesh(new THREE.CylinderGeometry(164, 164, 8, 64), M.sapphire); lens.position.y = 32;
+  const mintRet = new THREE.Mesh(new THREE.TorusGeometry(156, 1.8, 10, 72), M.mint); mintRet.rotation.x = Math.PI / 2; mintRet.position.y = 38;
+  loupeGroup.add(housing, topRim, botRim, lens, mintRet);
+  scene.add(loupeGroup);
+
+  conduits = AGENT_ANGLES.map(a => {
+    const c = makeConduit(M, [[0, 24, 0], [Math.cos(a) * 200, 24, -Math.sin(a) * 200], [Math.cos(a) * 440, 24, -Math.sin(a) * 440]], { radius: 2.2 });
+    scene.add(c); return c;
+  });
+  packets = conduits.map(() => { const p = new THREE.Mesh(new THREE.SphereGeometry(6, 14, 10), M.mint); scene.add(p); return p; });
+
+  macroPlate = new THREE.Group();
+  const disc = new THREE.Mesh(plateGeometry(385, 22, [[0, 0, 54]]), M.titanium);
+  disc.rotation.x = -Math.PI / 2; disc.receiveShadow = true; disc.castShadow = true;
+  addCadEdges(disc, 0xe4eaf0, 0.2, 26);
+  const chaton = new THREE.Mesh(new THREE.TorusGeometry(54, 9.5, 16, 64), M.gold); chaton.rotation.x = -Math.PI / 2; chaton.position.y = 14;
+  const innerGear = makeGear(M, { teeth: 28, radius: 138, thickness: 12, spokes: 6, mat: 'steel', jewel: false });
+  innerGear.rotation.x = -Math.PI / 2; innerGear.position.set(-185, 6, -135);
+  const innerBrass = makeGear(M, { teeth: 22, radius: 112, thickness: 12, spokes: 4, mat: 'brass', jewel: false });
+  innerBrass.rotation.x = -Math.PI / 2; innerBrass.position.set(192, 6, 130);
+  macroPlate.add(disc, chaton, innerGear, innerBrass);
+  macroPlate.userData.g1 = innerGear; macroPlate.userData.g2 = innerBrass;
+  for (let i = 0; i < 4; i++) {
+    const a = (i * Math.PI) / 2 + Math.PI / 4;
+    const sc = makeScrew(M, 13, i % 2 ? 'steel' : 'gold'); sc.rotation.x = -Math.PI / 2;
+    sc.position.set(Math.cos(a) * 315, 14, -Math.sin(a) * 315);
+    macroPlate.add(sc);
+  }
+  scene.add(macroPlate);
+
+  tweezers = new THREE.Group();
+  const armGeo = new THREE.BoxGeometry(580, 7, 11);
+  const arm1 = new THREE.Mesh(armGeo, M.steel); arm1.position.set(290, 0, -13); arm1.rotation.y = -0.025; arm1.castShadow = true;
+  const arm2 = new THREE.Mesh(armGeo, M.steel); arm2.position.set(290, 0, 13); arm2.rotation.y = 0.025; arm2.castShadow = true;
+  tweezers.add(arm1, arm2);
+  tweezers.userData.a1 = arm1; tweezers.userData.a2 = arm2;
+  scene.add(tweezers);
+
+  rubyBall = new THREE.Mesh(new THREE.SphereGeometry(32, 32, 20), M.ruby); rubyBall.scale.y = 0.62; rubyBall.castShadow = true; scene.add(rubyBall);
+  oilerNeedle = new THREE.Mesh(new THREE.CylinderGeometry(2.8, 8.5, 420, 16), M.steel); oilerNeedle.rotation.z = 0.55; scene.add(oilerNeedle);
+  oilDrop = new THREE.Mesh(new THREE.SphereGeometry(11, 20, 16), M.mint); scene.add(oilDrop);
+  oilRipples = [0, 1, 2].map(() => {
+    const r = new THREE.Mesh(new THREE.TorusGeometry(120, 1.8, 10, 110), M.mint);
+    r.rotation.x = -Math.PI / 2; scene.add(r); return r;
+  });
+})();
+
+function drawPatentSchematics(ctx) {
+  ctx.save();
+  ctx.strokeStyle = 'rgba(16, 18, 22, 0.22)'; ctx.lineWidth = 1;
+  for (const r of [240, 320, 395, 470]) { ctx.beginPath(); ctx.arc(CX, CY, r, 0, Math.PI * 2); ctx.stroke(); }
+  for (let i = 0; i < 72; i++) {
+    const a = (i / 72) * Math.PI * 2, maj = i % 6 === 0;
+    ctx.beginPath();
+    ctx.moveTo(CX + Math.cos(a) * 395, CY + Math.sin(a) * 395);
+    ctx.lineTo(CX + Math.cos(a) * (395 + (maj ? 16 : 7)), CY + Math.sin(a) * (395 + (maj ? 16 : 7)));
+    ctx.stroke();
+  }
+  const sx = 86, sy = 148, sw = 320, sh = 200;
+  ctx.strokeStyle = 'rgba(16, 18, 22, 0.42)'; ctx.strokeRect(sx, sy, sw, sh);
+  ctx.font = fontPx(F_MONO_BOLD, 10); ctx.fillStyle = '#101216';
+  ctx.fillText('SECTION A-A  ·  GEAR STACK ELEVATION', sx + 12, sy + 20);
+  [sy + 66, sy + 94, sy + 122, sy + 150, sy + 174].forEach((ly, i) => {
+    const lw = [190, 240, 160, 210, 260][i];
+    ctx.strokeStyle = i === 2 ? '#007C66' : 'rgba(16,18,22,0.58)';
+    ctx.strokeRect(sx + sw / 2 - lw / 2, ly, lw, 9);
+  });
+  ctx.restore();
+}
+
+function draw(t) {
+  const g = OFFSET + t;
+  const a = sampleAudio(g);
+  loupeGroup.visible = false; macroPlate.visible = false; tweezers.visible = false;
+  rubyBall.visible = false; oilerNeedle.visible = false; oilDrop.visible = false;
+  oilRipples.forEach(r => (r.visible = false));
+  conduits.forEach(c => (c.visible = false)); packets.forEach(p => (p.visible = false));
+  mv.root.visible = true;
+  camera.up.set(0, 1, 0);
+
+  const spin = a.gearPhase * 1.4;
+  let paper = 0, flash = 0, fig = '', caption = '', agents = '1 → 4 ACTIVE';
+
+  if (t < 4.88) {
+    // WORLD A: SWISS PATENT PAPER (#EAE6DC) × 3D BRASS LOUPE PUSHED BY 2D OPTIC BOT (#FF4A6E) + MIND BOT (#1EFFD8)!
+    paper = 1.0;
+    drawDraftingPaper(ctx, {
+      gridStep: 56, margin: 44,
+      titleBlock: { dwg: 'DWG 02 · ONE MIND DISPATCH', sub: 'SCALE 10:1 · LOUPE 10×', note: 'WANJU BOT // HOROLOGICAL PATENT', status: 'SYNC 120.0 BPM', sheet: 'SHEET 02 OF 08' },
+    });
+    drawPatentSchematics(ctx);
+
+    const loupeDrop = springIn(prog(t, 0.72, 1.55));
+    const toCenter = smooth(prog(t, 2.75, 3.65));
+    loupeGroup.visible = t >= 0.70;
+    loupeGroup.position.set(lerp(-230, 0, toCenter), lerp(360, 102, loupeDrop), lerp(80, 0, toCenter));
+    loupeGroup.rotation.z = lerp(0.16, 0.0, toCenter);
+
+    const fan = smooth(prog(t, 2.80, 4.35));
+    conduits.forEach((c, i) => {
+      setConduit(c, fan); packets[i].visible = fan > 0.05;
+      if (packets[i].visible) packets[i].position.copy(conduitPoint(c, ((t * 1.1 + i * 0.25) % 1) * fan));
+    });
+
+    poseMovement(mv, { spin, explode: 0.12 + a.kick * 0.06, beat: g * 2, osc: g * Math.PI * 8, gap: 60 });
+    orbit(camera, new THREE.Vector3(0, 20, 0), 1820 - t * 30, -0.14 + t * 0.06, 0.74);
+    S.render(); S.composite();
+
+    // 2D Ink-Chassis OPTIC Bot (#C42044 ruby) physically aims the 3D Loupe across the blueprint!
+    const lp = S.toScreen(loupeGroup.position);
+    const dO = botDance(t, a, 2), dM = botDance(t, a, 0);
+    const optX = 290, optY = 670 + dO.bobY;
+    if (loupeGroup.visible) {
+      drawBotArm(ctx, optX + 52, optY + 42, lp.x - 108, lp.y + 18, { bot: 'OPTIC', bend: 1, len1: 235, len2: 235, tool: 'claw', paper: true });
+    }
+    drawBotHead(ctx, optX, optY, {
+      bot: 'OPTIC', scale: 0.48, tilt: dO.tilt, expr: 'loupe', lookX: 0.7, lookY: -0.25,
+      ledPulse: 0.6 + a.beatHit * 0.4, paper: true, tag: 'BOT-03 · OPTIC',
+    });
+    // 2D Ink-Chassis MIND Bot (#008A72 mint) supervises dispatch from upper-right!
+    drawBotHead(ctx, 1630, 260 + dM.bobY, {
+      bot: 'MIND', scale: 0.46, flipX: true, tilt: -dM.tilt, expr: t >= 2.9 ? 'focus' : 'neutral',
+      lookX: 0.65, lookY: 0.35, ledPulse: 0.5 + a.beatHit * 0.5, paper: true, tag: 'BOT-01 · MIND',
+    });
+    if (t >= 2.85) drawBotSignal(ctx, 1565, 290, optX + 60, optY - 40, '#008A72', (t - 2.85) * 1.4, 0.8);
+
+    if (t < 2.88) {
+      drawDimensionCallout(ctx, lp.x - 100, lp.y - 40, lp.x - 285, lp.y - 165, 'DROP THE LOUPE', 'BOT-03 OPTIC · 10× SAPPHIRE DOUBLET', {
+        paper: true, accent: t >= 0.89, progress: easeOutCubic(prog(t, 0.85, 1.55)), align: 'right',
+      });
+    } else {
+      drawDimensionCallout(ctx, CX + 65, CY - 45, CX + 290, CY - 185, 'SPOT THE CENTER', 'BOT-01 MIND · 4-WAY CONDUIT DISPATCH', {
+        paper: true, accent: true, progress: easeOutCubic(prog(t, 2.88, 3.65)),
+      });
+    }
+  } else if (t < 6.95) {
+    // WORLD B: "(Wheel balanced)" — BREAKING HOMOGENEITY: ASYMMETRIC SWISS EDITORIAL BENTO GRID!
+    // Left 58% = Giant Live 3D Macro Cam on Balance Wheel + 2D Bots inspecting; Right 42% = Stacked Witschi + 4-Bot Status Roster!
+    if (t < 5.02) flash = (1 - (t - 4.88) / 0.14) * 0.24;
+    drawVelvetBench(ctx, a, { lampY: 420, lampStrength: 0.09, gridAlpha: 0 });
+    poseMovement(mv, { spin, explode: 0.18, beat: g * 2, osc: g * Math.PI * 8, gap: 60 });
+
+    const pad = 54, gap = 18;
+    const leftW = 1040, leftH = H - pad * 2 - 22;
+    const rightX = pad + leftW + gap, rightW = W - rightX - pad;
+
+    const camL = new THREE.PerspectiveCamera(28, leftW / leftH, 2, 20000);
+    orbit(camL, new THREE.Vector3(120, 42, 120), 470, 0.5 + (t - 4.88) * 0.42, 0.56);
+    S.renderViews([{ x: pad, y: pad + 18, w: leftW, h: leftH, camera: camL }]);
+    S.composite();
+
+    ctx.strokeStyle = 'rgba(160,168,176,0.34)'; ctx.lineWidth = 1;
+    ctx.strokeRect(pad + 0.5, pad + 18.5, leftW - 1, leftH - 1);
+
+    // FORGE (#FFB830) & OPTIC (#FF4A6E) Bots lean right onto the 3D macro balance viewport!
+    const dF = botDance(t, a, 1), dO = botDance(t, a, 2);
+    drawBotArm(ctx, pad + 145, pad + leftH - 105, pad + 420, pad + leftH * 0.56, { bot: 'FORGE', bend: 1, len1: 185, len2: 185, tool: 'wrench' });
+    drawBotHead(ctx, pad + 112, pad + leftH - 135 + dF.bobY, { bot: 'FORGE', scale: 0.42, tilt: dF.tilt, expr: 'focus', lookX: 0.7, lookY: -0.3, tag: 'FORGE · POISE' });
+    drawBotArm(ctx, pad + leftW - 145, pad + 130, pad + 620, pad + leftH * 0.46, { bot: 'OPTIC', bend: -1, len1: 185, len2: 185, tool: 'laser' });
+    drawBotHead(ctx, pad + leftW - 112, pad + 115 + dO.bobY, { bot: 'OPTIC', scale: 0.42, flipX: true, tilt: -dO.tilt, expr: 'loupe', lookX: 0.65, lookY: 0.35, tag: 'OPTIC · VERIFY' });
+
+    // Right Column Top: Witschi Timing Machine Scope
+    const conv = smooth(prog(t, 4.92, 6.4));
+    drawWitschiScope(ctx, rightX, pad + 18, rightW, 380, t, a, {
+      label: 'WITSCHI CHRONOSCOPE · 4-BOT POISE', rate: '+0.0 s/d', amp: '296°', beatErr: '0.00 ms', convergence: conv,
+    });
+
+    // Right Column Middle: Live 4-Color Bot Telemetry Roster
+    const rY = pad + 18 + 398, rH = 340;
+    ctx.fillStyle = '#0C0F14'; ctx.fillRect(rightX, rY, rightW, rH);
+    ctx.strokeStyle = 'rgba(160,168,176,0.28)'; ctx.strokeRect(rightX + 0.5, rY + 0.5, rightW - 1, rH - 1);
+    const states = ['PHASE LOCKED', 'POISE ±0.0002mg', 'OPTIC CLEAR', 'SYNC 120.0 BPM'];
+    BOTS.forEach((b, i) => {
+      const ry = rY + 14 + i * 82;
+      const d = botDance(t, a, i);
+      if (i > 0) {
+        ctx.strokeStyle = 'rgba(160,168,176,0.14)'; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(rightX + 20, ry - 4.5); ctx.lineTo(rightX + rightW - 20, ry - 4.5); ctx.stroke();
+      }
+      drawBotHead(ctx, rightX + 64, ry + 34 + d.bobY * 0.35, { bot: b, scale: 0.20, tilt: d.tilt, expr: 'happy', shadow: false });
+      ctx.font = fontPx(F_MONO_BOLD, 12.5); ctx.fillStyle = b.color;
+      ctx.fillText(`${b.code} · ${b.id}`, rightX + 122, ry + 30);
+      ctx.font = fontPx(F_MONO, 11); ctx.fillStyle = '#DCE2E8';
+      ctx.fillText(states[i], rightX + 122, ry + 51);
+      ctx.font = fontPx(F_MONO_BOLD, 11.5);
+      ctx.textAlign = 'right'; ctx.fillStyle = b.color; ctx.fillText('[ OK ]', rightX + rightW - 24, ry + 40); ctx.textAlign = 'left';
+    });
+
+    // Right Column Bottom: Crisp Bold Editorial Stamp "WHEEL BALANCED"
+    const bY = rY + rH + 18, bH = H - pad - bY - 4;
+    ctx.fillStyle = '#1EFFD8'; ctx.fillRect(rightX, bY, rightW, bH);
+    ctx.font = fontPx(F_DISP_BLACK, 62); ctx.fillStyle = '#090A0D';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('WHEEL BALANCED', rightX + rightW / 2, bY + bH / 2 + 2);
+    ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    agents = '4 BOTS LOCKED';
+  } else {
+    // WORLD C: EXTREME 3D MACRO PLATE + 2D FORGE (#FFB830) & PULSE (#7CD4FF) BOTS WORKING TOGETHER!
+    drawVelvetBench(ctx, a, { lampY: 380, lampStrength: 0.09, gridAlpha: 0 });
+    mv.root.visible = false; macroPlate.visible = true;
+    macroPlate.userData.g1.rotation.z = spin * 1.1;
+    macroPlate.userData.g2.rotation.z = -spin * 1.4;
+
+    const k = (t - 6.95) / 9.05;
+    orbit(camera, new THREE.Vector3(0, 18, 0), 1260 - k * 120, -0.30 + k * 0.42, 0.54 - k * 0.06);
+
+    const enterT = easeOutCubic(prog(t, 8.70, 10.15));
+    const seatT = easeInOutCubic(prog(t, 10.65, 11.47));
+    const exitT = easeOutCubic(prog(t, 12.05, 12.85));
+    const tx = (1 - enterT) * 520 + (1 - seatT) * 145 + exitT * 560;
+    const ty = 22 + (1 - enterT) * 200 + (1 - seatT) * 95 + exitT * 210;
+    const tz = -(1 - enterT) * 120;
+
+    if (t >= 8.55 && t <= 12.90) {
+      tweezers.visible = true; tweezers.position.set(tx, ty, tz); tweezers.rotation.set(0, 0.35, 0.22);
+      const open = t < 11.55 ? 0 : easeOutCubic(prog(t, 11.55, 11.95)) * 18;
+      tweezers.userData.a1.position.z = -13 - open; tweezers.userData.a2.position.z = 13 + open;
+    }
+    rubyBall.visible = t >= 8.55;
+    rubyBall.position.set(t < 11.47 ? tx : 0, t < 11.47 ? ty - 4 : 18, t < 11.47 ? tz : 0);
+    if (t >= 11.47 && t < 11.65) flash = (1 - (t - 11.47) / 0.18) * 0.22;
+
+    if (t >= 12.55) {
+      const nIn = easeOutCubic(prog(t, 12.60, 13.18)), nOut = easeOutCubic(prog(t, 13.55, 14.30));
+      if (nOut < 0.99) {
+        oilerNeedle.visible = true;
+        oilerNeedle.position.set(-140 - (1 - nIn) * 260 - nOut * 280, 180 + (1 - nIn) * 180 + nOut * 220, 0);
+      }
+      if (t >= 12.95 && t <= 13.38) { oilDrop.visible = true; oilDrop.position.set(0, lerp(120, 26, easeOutCubic(prog(t, 12.95, 13.34))), 0); }
+      if (t >= 13.32) {
+        oilRipples.forEach((r, idx) => {
+          const rp = prog(t, 13.32 + idx * 0.2, 15.65 + idx * 0.2);
+          r.visible = rp > 0 && rp < 1;
+          if (r.visible) { r.position.y = 22; r.scale.setScalar(0.35 + easeOutExpo(rp) * 3.1); }
+        });
+      }
+    }
+
+    S.render();
+    S.compositeDOF(960, 520, 560, 380, 6);
+
+    const rp = S.toScreen(rubyBall.position);
+    // FORGE Bot (#FFB830) operates from the right side guiding the tweezers -> ruby seating!
+    const fIn = easeOutExpo(prog(t, 8.65, 9.25));
+    const dF = botDance(t, a, 1), dP = botDance(t, a, 3);
+    if (fIn > 0.01) {
+      drawBotHead(ctx, 1650 + (1 - fIn) * 160, 480 + dF.bobY, {
+        bot: 'FORGE', scale: 0.48, flipX: true, tilt: -dF.tilt,
+        expr: t >= 11.5 ? 'check' : 'focus', lookX: 0.7, lookY: 0.1,
+        ledPulse: 0.6 + a.beatHit * 0.4, alpha: fIn, tag: 'BOT-02 · FORGE',
+      });
+    }
+    // PULSE Bot (#7CD4FF) enters on the left for "One drop of oil"!
+    const pIn = easeOutExpo(prog(t, 12.50, 13.10));
+    if (pIn > 0.01) {
+      drawBotArm(ctx, 310, 530 + dP.bobY, rp.x - 42, rp.y - 16, { bot: 'PULSE', bend: 1, len1: 310, len2: 310, tool: 'oiler', alpha: pIn });
+      drawBotHead(ctx, 265 - (1 - pIn) * 160, 480 + dP.bobY, {
+        bot: 'PULSE', scale: 0.48, tilt: dP.tilt, expr: t >= 13.35 ? 'happy' : 'focus',
+        lookX: 0.7, lookY: 0.15, ledPulse: 0.6 + a.beatHit * 0.4, alpha: pIn, tag: 'BOT-04 · PULSE',
+      });
+    }
+
+    if (t >= 8.85 && t < 10.85) {
+      drawDimensionCallout(ctx, rp.x + 24, rp.y - 12, rp.x + 245, rp.y - 175, 'FINE TWEEZERS', 'BOT-02 FORGE · ±1.0 μm ACTUATION', { accent: false, progress: easeOutCubic(prog(t, 8.90, 9.65)) });
+    } else if (t >= 10.85 && t < 12.55) {
+      drawDimensionCallout(ctx, rp.x, rp.y, rp.x - 270, rp.y - 180, 'TOUCH THE PIVOT', 'GOLD CHATON · RUBY BEARING SEATED', { accent: t >= 11.47, progress: easeOutCubic(prog(t, 10.90, 11.55)), align: 'right' });
+    } else if (t >= 12.60) {
+      drawDimensionCallout(ctx, rp.x + 30, rp.y, rp.x + 280, rp.y - 185, 'ONE DROP OF OIL', 'BOT-04 PULSE · 0.02 μL · FRICTION 0.0002', { accent: t >= 13.32, progress: easeOutCubic(prog(t, 12.63, 13.35)) });
+    }
+    fig = 'FIG. 02C'; caption = 'FORGE seats the ruby bearing; PULSE lubricates the pivot.';
+  }
+
+  if (fig && paper < 0.5) drawMonographCaption(ctx, fig, caption, { paper: false });
+  drawEditorialChrome(ctx, a, { cal: 'CAL. 02', section: 'CORE DISPATCH', agents, paper: paper > 0.5 });
+
+  S.post.present(g, {
+    bloom: paper > 0.5 ? 0.14 : 0.46, halation: paper > 0.5 ? 0 : 0.22, threshold: 0.80,
+    ca: paper > 0.5 ? 0.4 : 1.2 + a.kick * 0.9, grain: paper > 0.5 ? 0.036 : 0.048,
+    vignette: paper > 0.5 ? 0.18 : 0.42, paper, zoom: 1 + a.kick * 0.009, flash,
+  });
+}
+
+window.film = {
+  duration: 16.0,
+  ready,
+  frame(t) { draw(t); },
+};
+</script>
+</body>
+</html>

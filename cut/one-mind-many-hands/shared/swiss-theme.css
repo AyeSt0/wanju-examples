@@ -1,0 +1,49 @@
+/* Minimal Cinema Stage Shell — all visuals & typography pass through WebGL2 CinemaPost for unified film optics */
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body {
+  width: 1920px;
+  height: 1080px;
+  overflow: hidden;
+  background: #0A0A0C;
+}
+
+canvas#cv {
+  position: fixed;
+  inset: 0;
+  width: 1920px;
+  height: 1080px;
+  display: block;
+}
+
+.stage {
+  position: relative;
+  width: 1920px;
+  height: 1080px;
+}
+
+/* Scene objects remain canvas-first; HTML is reserved for one hook/end card. */
+.typo-layer,
+.many-quad,
+.quad-grid,
+.fc-quad,
+.qc-row,
+.pipe-rail,
+.endcard,
+.rail,
+.fc-pods {
+  display: none !important;
+}
+
+.pipe-rail {
+  opacity: 0.82;
+}
+
+.pipe-step {
+  background: rgba(8, 12, 15, 0.48) !important;
+  box-shadow: none !important;
+}

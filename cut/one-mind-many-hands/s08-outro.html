@@ -1,0 +1,376 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CAL. 08 — Outro (3D Case Closure, Sunray Matte-Black Dial & WanJu Bot Endcard)</title>
+<link rel="stylesheet" href="shared/swiss-theme.css">
+<script type="importmap">
+{ "imports": { "three": "./shared/vendor/three.module.js", "three/addons/": "./shared/vendor/addons/" } }
+</script>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<script type="module">
+import { sampleAudio, prog, easeOutCubic, easeOutExpo } from './shared/audio-data.js';
+import {
+  THREE, createStage, makeMaterials, studioLights, shadowCatcher, addCadEdges,
+  orbit, lerp, smooth, springIn, slabGeometry,
+} from './shared/three-stage.js';
+import { buildMovement, poseMovement } from './shared/movement.js';
+import {
+  loadEditorialFonts, fontPx, F_DISP_BLACK, F_MONO, F_MONO_BOLD,
+  drawMonographCaption, drawEditorialChrome,
+} from './shared/fonts.js';
+import { drawVelvetBench, drawDimensionCallout, PALETTE, W, H, CX, CY, loadImage } from './shared/horology-engine.js';
+import { BOTS, swarmBot, drawBotHead, drawBotArm, drawBotSignal, botDance } from './shared/bot-squad.js';
+
+const OFFSET = 99.50;
+const S = createStage({ fov: 28, exposure: 1.06 });
+const { scene, camera, ctx } = S;
+
+// Exact mechanical dead-beat seconds ticks aligned to outro bass & final 4-hit stinger -> dead stop 12:00 at 114.00s!
+const TICK_TIMES = [
+  103.00, 104.00, 105.00, 106.00, 107.25, 108.00,
+  109.25, 110.00, 111.75, 112.75, 113.25, 113.75,
+];
+
+function secondsHandPose(gt) {
+  if (gt < 102.95) {
+    const sec = 44 + (gt - 99.50) * 1.15;
+    return { ang: -(sec / 60) * Math.PI * 2, flash: 0 };
+  }
+  let sec = 48, lastDt = 1.0;
+  for (let i = 0; i < TICK_TIMES.length; i++) {
+    if (gt >= TICK_TIMES[i]) {
+      const dt = gt - TICK_TIMES[i];
+      lastDt = dt;
+      if (dt < 0.055) sec = (48 + i) + (1 - Math.pow(1 - dt / 0.055, 3)) * 1.09;
+      else if (dt < 0.12) sec = (48 + i + 1.09) - ((dt - 0.055) / 0.065) * 0.09;
+      else sec = 48 + i + 1;
+    }
+  }
+  return { ang: -(sec / 60) * Math.PI * 2, flash: lastDt < 0.2 ? 1 - lastDt / 0.2 : 0 };
+}
+
+let M, lights, mv, caseGroup, crownGroup, dialGroup, secHand, tickRing;
+let botDark = null, wanjuWordmark = null;
+
+const ready = (async () => {
+  await Promise.all([
+    loadEditorialFonts(),
+    loadImage('assets/logo/WanJu Bot/wanju-bot-v21-color-on-dark.svg').then(img => { botDark = img; }),
+    loadImage('assets/logo/wanju-wordmark-dark.svg').then(img => { wanjuWordmark = img; }),
+  ]);
+  M = makeMaterials();
+  lights = studioLights(scene, { key: 2.5, rim: 1.9 });
+
+  const ground = shadowCatcher(M, 9000, 0);
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.y = -48;
+  scene.add(ground);
+
+  mv = buildMovement(M, { withBezel: false });
+  mv.root.rotation.x = -Math.PI / 2;
+  scene.add(mv.root);
+
+  // Sculpted 3D Brushed-Titanium Watch Case + Lugs + Bezel + Delicate Rim Sapphire Crystal
+  caseGroup = new THREE.Group();
+  const caseRing = new THREE.Mesh(new THREE.TorusGeometry(356, 34, 24, 140), M.titanium);
+  caseRing.scale.z = 1.65; caseRing.castShadow = true; caseRing.receiveShadow = true;
+  const bezelRim = new THREE.Mesh(new THREE.TorusGeometry(336, 14, 18, 140), M.blackSteel);
+  bezelRim.position.z = 48; bezelRim.castShadow = true;
+  const mintFlange = new THREE.Mesh(new THREE.TorusGeometry(320, 1.8, 10, 140), M.mint);
+  mintFlange.position.z = 52;
+  for (const [sx, sy] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) {
+    const lug = new THREE.Mesh(slabGeometry(54, 126, 40, 10), M.titanium);
+    lug.position.set(sx * 162, sy * 388, 0); lug.rotation.z = -sx * sy * 0.14; lug.castShadow = true;
+    addCadEdges(lug, 0xe4eaf0, 0.22, 26);
+    caseGroup.add(lug);
+  }
+  const crystalMat = new THREE.MeshPhysicalMaterial({ color: 0xe6fffb, metalness: 0, roughness: 0.18, transparent: true, opacity: 0.10, clearcoat: 0.22 });
+  const crystal = new THREE.Mesh(new THREE.CylinderGeometry(324, 324, 6, 128), crystalMat);
+  crystal.rotation.x = Math.PI / 2; crystal.position.z = 58;
+  caseGroup.add(caseRing, bezelRim, mintFlange, crystal);
+  caseGroup.rotation.x = -Math.PI / 2;
+  scene.add(caseGroup);
+
+  // Fluted Titanium Winding Crown on 3 o'clock flank
+  crownGroup = new THREE.Group();
+  const cStem = new THREE.Mesh(new THREE.CylinderGeometry(11.5, 11.5, 95, 20), M.steel);
+  cStem.rotation.z = Math.PI / 2; cStem.position.x = -40;
+  const cHead = new THREE.Mesh(new THREE.CylinderGeometry(46, 46, 52, 32), M.titanium);
+  cHead.rotation.z = Math.PI / 2; cHead.position.x = 18; cHead.castShadow = true;
+  crownGroup.add(cStem, cHead);
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2;
+    const fl = new THREE.Mesh(new THREE.BoxGeometry(48, 5, 5), M.blackSteel);
+    fl.position.set(18, Math.cos(a) * 46, Math.sin(a) * 46); fl.rotation.x = a;
+    crownGroup.add(fl);
+  }
+  const cSeal = new THREE.Mesh(new THREE.TorusGeometry(34, 2.0, 10, 48), M.mint);
+  cSeal.rotation.y = Math.PI / 2; cSeal.position.x = 45;
+  crownGroup.add(cSeal);
+  scene.add(crownGroup);
+
+  // Radial-Sunray Matte Black 3D Swiss Chronometer Dial (zero glare!) + Raised Rhodium Batons + Electric Mint Seconds Hand!
+  dialGroup = new THREE.Group();
+  const face = new THREE.Mesh(new THREE.CylinderGeometry(324, 324, 8, 128), M.obsidian);
+  face.rotation.x = Math.PI / 2; face.receiveShadow = true;
+  dialGroup.add(face);
+  for (let i = 0; i < 60; i++) {
+    const a = (i / 60) * Math.PI * 2 + Math.PI / 2;
+    const is12 = i === 0, isHr = i % 5 === 0;
+    const len = is12 ? 46 : (isHr ? 32 : 12);
+    const w = is12 ? 7.5 : (isHr ? 4.8 : 1.8);
+    const tick = new THREE.Mesh(new THREE.BoxGeometry(w, len, isHr ? 4.5 : 2), is12 ? M.mint : (isHr ? M.steel : M.gunmetal));
+    const r = 304 - len / 2;
+    tick.position.set(Math.cos(a) * r, Math.sin(a) * r, 7);
+    tick.rotation.z = a - Math.PI / 2;
+    dialGroup.add(tick);
+  }
+  const hrHand = new THREE.Mesh(new THREE.BoxGeometry(9, 166, 4.5), M.steel); hrHand.position.set(0, 73, 15);
+  const hrPivot = new THREE.Group(); hrPivot.add(hrHand); hrPivot.rotation.z = 0.54;
+  const minHand = new THREE.Mesh(new THREE.BoxGeometry(6.5, 232, 4.5), M.white); minHand.position.set(0, 106, 20);
+  const minPivot = new THREE.Group(); minPivot.add(minHand); minPivot.rotation.z = -0.52;
+  dialGroup.add(hrPivot, minPivot);
+
+  secHand = new THREE.Group();
+  const sShaft = new THREE.Mesh(new THREE.BoxGeometry(3.4, 330, 3.6), M.mint); sShaft.position.set(0, 106, 27); sShaft.castShadow = true;
+  const sRing = new THREE.Mesh(new THREE.TorusGeometry(12, 2.6, 10, 32), M.mint); sRing.position.set(0, -52, 27);
+  const sCap = new THREE.Mesh(new THREE.CylinderGeometry(12, 12, 12, 32), M.blackSteel); sCap.rotation.x = Math.PI / 2; sCap.position.z = 27;
+  secHand.add(sShaft, sRing, sCap);
+  dialGroup.add(secHand);
+
+  tickRing = new THREE.Mesh(new THREE.TorusGeometry(326, 2.0, 10, 140), M.mint);
+  tickRing.position.z = 12;
+  dialGroup.add(tickRing);
+
+  dialGroup.rotation.x = -Math.PI / 2;
+  scene.add(dialGroup);
+})();
+
+function draw(t) {
+  const g = OFFSET + t;
+  const a = sampleAudio(g);
+  camera.up.set(0, 1, 0);
+
+  const sealP = springIn(prog(t, 0.04, 1.10));
+  const crownP = springIn(prog(t, 1.45, 2.55));
+  const dialClose = smooth(prog(t, 2.80, 4.30));
+  const endOut = smooth(prog(t, 14.20, 14.85));
+  const endIn = easeOutExpo(prog(t, 14.42, 15.25));
+
+  caseGroup.position.y = lerp(340, 0, sealP);
+  caseGroup.rotation.z = lerp(0.45, 0, sealP);
+  crownGroup.position.set(lerp(465, 385, crownP), 6, 0);
+  crownGroup.rotation.x = crownP * Math.PI * 3.5;
+
+  mv.root.visible = dialClose < 0.96;
+  poseMovement(mv, { spin: a.gearPhase * 1.1, explode: 0, beat: g * 2, osc: g * Math.PI * 8 });
+  dialGroup.visible = dialClose > 0.02;
+  dialGroup.position.y = lerp(-24, 34, dialClose);
+
+  const sh = secondsHandPose(g);
+  secHand.rotation.z = sh.ang;
+  tickRing.visible = sh.flash > 0.01 && g >= 103.0;
+  tickRing.scale.setScalar(1 + (1 - sh.flash) * 0.06);
+
+  let flash = 0, fig = '', caption = '';
+  if (t < 1.45) {
+    const k = t / 1.45;
+    lights.key.position.set(-900, 1300, 1700);
+    orbit(camera, new THREE.Vector3(0, 14, 20), 1660 - k * 140, -0.24 + k * 0.16, 0.62);
+    fig = 'FIG. 08A'; caption = 'Brushed titanium case rotates into bayonet lock.';
+  } else if (t < 3.40) {
+    const k = (t - 1.45) / 1.95;
+    lights.key.position.set(-900, 1300, 1700);
+    orbit(camera, new THREE.Vector3(315, 14, 15), 860 - k * 80, 0.48 - k * 0.22, 0.34);
+    fig = 'FIG. 08B'; caption = 'Fluted crown threads home to a 10 ATM seal.';
+  } else {
+    lights.key.position.set(-1650, 500, -1100);
+    const pull = smooth(prog(t, 3.40, 5.20));
+    const el = lerp(0.72, Math.PI / 2 - 0.002, pull);
+    const az = lerp(0.18, 0.0, pull);
+    const dist = lerp(1780, 1880, smooth(prog(t, 5.2, 8.0)));
+    orbit(camera, new THREE.Vector3(0, 30, 0), dist, az, el);
+    if (pull > 0.85) {
+      camera.position.set(0, dist, 0.01);
+      camera.up.set(0, 0, -1);
+      camera.lookAt(0, 30, 0);
+    }
+    if (t < 6.5) { fig = 'FIG. 08C'; caption = 'Dead-beat seconds hand stepping cleanly on the mark.'; }
+  }
+
+  if (g >= 113.75 && g <= 114.30) {
+    flash = Math.max(0, 1 - Math.abs(g - 113.98) / 0.24) * 0.28;
+  }
+
+  drawVelvetBench(ctx, a, {
+    lampY: CY, lampRadius: 860,
+    lampStrength: 0.075 * (1 - endOut * 0.4) + endIn * 0.055,
+    gridAlpha: 0,
+  });
+
+  if (endOut < 0.995) {
+    S.render();
+    S.composite(1 - endOut);
+
+    // Whisper-clean diegetic Swiss drafting callouts + Bots sealing the titanium watch case!
+    if (t < 1.45) {
+      const cp = S.toScreen(caseGroup.position);
+      const dF = botDance(t, a, 1), dP = botDance(t, a, 3);
+      drawBotArm(ctx, 320, 560 + dF.bobY, cp.x - 190, cp.y, { bot: BOTS[1], bend: -1, len1: 265, len2: 255, tool: 'wrench' });
+      drawBotHead(ctx, 265, 520 + dF.bobY, {
+        bot: BOTS[1], scale: 0.52, tilt: dF.tilt, expr: sealP > 0.9 ? 'check' : 'focus',
+        lookX: 0.72, lookY: 0.1, ledPulse: 0.8, tag: 'FORGE · CASE SEAL',
+      });
+      drawBotArm(ctx, 1600, 560 + dP.bobY, cp.x + 190, cp.y, { bot: BOTS[3], bend: 1, len1: 265, len2: 255, tool: 'claw' });
+      drawBotHead(ctx, 1655, 520 + dP.bobY, {
+        bot: BOTS[3], scale: 0.52, flipX: true, tilt: dP.tilt, expr: sealP > 0.9 ? 'check' : 'focus',
+        lookX: -0.72, lookY: 0.1, ledPulse: 0.8, tag: 'PULSE · BAYONET',
+      });
+      drawDimensionCallout(ctx, CX + 175, CY - 125, CX + 395, CY - 240, 'CASE SEALED', 'GRADE-5 TITANIUM · BAYONET LOCK', {
+        accent: true, progress: easeOutCubic(prog(t, 0.06, 0.65)),
+      });
+    } else if (t < 3.40) {
+      const cp = S.toScreen(crownGroup.position);
+      const dP = botDance(t, a, 3);
+      const exitA = 1 - smooth(prog(t, 3.05, 3.40));
+      drawBotArm(ctx, 1525, 620 + dP.bobY, cp.x + 35, cp.y, {
+        bot: BOTS[3], bend: -1, len1: 245, len2: 235, tool: 'wrench', alpha: exitA,
+      });
+      drawBotHead(ctx, 1585, 580 + dP.bobY, {
+        bot: BOTS[3], scale: 0.56, flipX: true, tilt: dP.tilt,
+        expr: crownP > 0.9 ? 'happy' : 'focus', lookX: -0.75, lookY: 0,
+        ledPulse: 0.85, alpha: exitA, tag: 'PULSE · 10 ATM LOCK',
+      });
+      drawDimensionCallout(ctx, cp.x + 20, cp.y - 30, cp.x + 220, cp.y - 190, 'CROWN TIGHT', 'HERMETIC SEAL · 10.0 BAR LOCKED', {
+        accent: true, progress: easeOutCubic(prog(t, 1.48, 2.15)),
+      });
+    } else if (t < 6.80) {
+      // Fine Swiss dial inscription printed directly inside the dark dial face (12 o'clock / 6 o'clock)
+      const dialA = smooth(prog(t, 4.4, 5.2)) * (1 - endOut);
+      if (dialA > 0.01) {
+        ctx.save(); ctx.globalAlpha = dialA * 0.72; ctx.textAlign = 'center';
+        ctx.font = fontPx(F_MONO_BOLD, 12); ctx.fillStyle = '#F4F6F8'; ctx.fillText('WANJU BOT', CX, CY - 120);
+        ctx.font = fontPx(F_MONO, 9.5); ctx.fillStyle = '#A0A8B0'; ctx.fillText('CALIBER ONE  ·  CHRONOMETER', CX, CY + 136);
+        ctx.restore();
+      }
+      // Subtle understated bottom-left engineering lyric readout (vanishes cleanly before the solo!)
+      const isMark = t >= 5.45;
+      const lineA = isMark ? (1 - smooth(prog(t, 6.25, 6.75))) : smooth(prog(t, 3.42, 3.85));
+      if (lineA > 0.01) {
+        ctx.save(); ctx.globalAlpha = lineA;
+        ctx.font = fontPx(F_MONO_BOLD, 11); ctx.fillStyle = '#1EFFD8';
+        ctx.fillText(isMark ? 'CHRONOMETER · VERIFIED' : 'DEAD-BEAT SECONDS · 120.0 BPM', 74, H - 102);
+        ctx.font = fontPx(F_DISP_BLACK, 54); ctx.fillStyle = isMark ? '#1EFFD8' : '#F4F6F8';
+        ctx.fillText(isMark ? 'ON THE MARK' : 'WATCH IT TICK', 72, H - 48);
+        ctx.restore();
+      }
+    } else {
+      // Quiet minimalist dial solo (106.3s - 114.0s): ONLY crisp micro-printing inside the watch face!
+      ctx.save(); ctx.globalAlpha = (1 - endOut) * 0.75; ctx.textAlign = 'center';
+      ctx.font = fontPx(F_MONO_BOLD, 12); ctx.fillStyle = '#F4F6F8'; ctx.fillText('WANJU BOT', CX, CY - 118);
+      ctx.font = fontPx(F_MONO, 9.5); ctx.fillStyle = '#A0A8B0'; ctx.fillText('CALIBER ONE  ·  CHRONOMETER', CX, CY + 134);
+      ctx.restore();
+    }
+  }
+
+  // 24-Mote Galaxy Convergence Streak (113.35s - 114.65s): "万物归宗" — 24 multi-colored Bot motes spiral home into ONE WanJu Bot Logo!
+  const convP = easeOutExpo(prog(t, 13.85, 14.62));
+  const convFade = 1 - smooth(prog(t, 14.52, 14.98));
+  if (convP > 0.005 && convFade > 0.005) {
+    const tx = CX, ty = CY - 148;
+    ctx.save();
+    ctx.globalAlpha = convFade;
+    for (let i = 0; i < 24; i++) {
+      const a0 = (i / 24) * Math.PI * 2;
+      const r0 = 760 + (i % 3) * 140;
+      const swirl = (1 - convP) * 0.55;
+      const rCur = lerp(r0, 0, convP);
+      const rTail = lerp(r0, 0, Math.max(0, convP - 0.14));
+      const px = tx + Math.cos(a0 + swirl) * rCur;
+      const py = ty + Math.sin(a0 + swirl) * (rCur * 0.62);
+      const tailX = tx + Math.cos(a0 + swirl + 0.08) * rTail;
+      const tailY = ty + Math.sin(a0 + swirl + 0.08) * (rTail * 0.62);
+      const col = swarmBot(i).color;
+      const gL = ctx.createLinearGradient(tailX, tailY, px, py);
+      gL.addColorStop(0, 'rgba(255,255,255,0)');
+      gL.addColorStop(1, col);
+      ctx.strokeStyle = gL; ctx.lineWidth = i % 3 === 0 ? 3.0 : 1.8;
+      ctx.beginPath(); ctx.moveTo(tailX, tailY); ctx.lineTo(px, py); ctx.stroke();
+      ctx.beginPath(); ctx.arc(px, py, i % 3 === 0 ? 4.2 : 2.8, 0, Math.PI * 2);
+      ctx.fillStyle = '#FFFFFF'; ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // Museum-Grade WanJu Bot Brand Endcard (114.00s - 116.77s)
+  if (endIn > 0.005) {
+    ctx.save();
+    ctx.globalAlpha = endIn;
+    const sc = 0.95 + 0.05 * endIn;
+    ctx.translate(CX, CY - 24);
+    ctx.scale(sc, sc);
+
+    ctx.strokeStyle = 'rgba(30, 255, 216, 0.28)';
+    ctx.lineWidth = 1;
+    const rw = 210 * endIn;
+    ctx.beginPath();
+    ctx.moveTo(-430, 42); ctx.lineTo(-430 + rw, 42);
+    ctx.moveTo(430 - rw, 42); ctx.lineTo(430, 42);
+    ctx.stroke();
+
+    if (botDark) {
+      const bw = 196, bh = bw * (302 / 364);
+      ctx.drawImage(botDark, -bw / 2, -206, bw, bh);
+    }
+
+    ctx.font = fontPx(F_DISP_BLACK, 92);
+    const wW = ctx.measureText('WANJU').width;
+    const wSp = 30;
+    const wB = ctx.measureText('BOT').width;
+    const tot = wW + wSp + wB;
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#F4F6F8';
+    ctx.fillText('WANJU', -tot / 2, 92);
+    ctx.fillStyle = '#1EFFD8';
+    ctx.fillText('BOT', -tot / 2 + wW + wSp, 92);
+    ctx.textAlign = 'center';
+
+    ctx.font = fontPx(F_MONO, 15);
+    ctx.fillStyle = '#A0A8B0';
+    ctx.fillText('O N E   M I N D   ·   M A N Y   H A N D S', 0, 144);
+    ctx.restore();
+
+    if (wanjuWordmark) {
+      ctx.save();
+      ctx.globalAlpha = endIn * 0.78;
+      const ww = 108, wh = ww * (257 / 1338);
+      ctx.font = fontPx(F_MONO, 10.5);
+      ctx.fillStyle = 'rgba(160, 168, 176, 0.68)';
+      ctx.textAlign = 'right';
+      ctx.fillText('POWERED BY', CX - 14, H - 68);
+      ctx.drawImage(wanjuWordmark, CX + 2, H - 83, ww, wh);
+      ctx.restore();
+    }
+  }
+
+  const hudA = 1 - smooth(prog(t, 5.2, 6.8));
+  if (fig && hudA > 0.01) drawMonographCaption(ctx, fig, caption, { alpha: hudA });
+  drawEditorialChrome(ctx, a, { cal: 'CAL. 08', section: 'CHRONOMETER', agents: 'SEALED', alpha: hudA, subAlpha: 1 });
+
+  S.post.present(g, {
+    bloom: 0.48, halation: 0.24, threshold: 0.80,
+    ca: 1.1 + sh.flash * 1.0, grain: 0.046, vignette: 0.44, zoom: 1.0, flash,
+  });
+}
+
+window.film = {
+  duration: 17.268,
+  ready,
+  frame(t) { draw(t); },
+};
+</script>
+</body>
+</html>

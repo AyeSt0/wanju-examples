@@ -121,7 +121,7 @@ test('font notices, code license and media/brand exceptions travel with the proj
 
 test('the new Gallery entry preserves One Prompt and points to independent 1080p media', () => {
   // Semantic JSON snapshot from baseline 500cee3; also works in source ZIPs and shallow clones.
-  const original = index.examples.filter(({ name }) => name !== 'cut-bend-the-frame');
+  const original = index.examples.filter(({ name }) => name === 'cut-one-prompt');
   assert.equal(createHash('sha256').update(JSON.stringify(original)).digest('hex'), '7cb3be1451f51d934bc8499670223aea353f7318c4da730764efb5ca52afe866');
   assert.equal(index.examples.filter(({ name }) => name === 'cut-bend-the-frame').length, 1);
   assert.equal(example.owner, 'WanJu Cut');

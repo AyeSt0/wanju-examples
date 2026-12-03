@@ -1,0 +1,490 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CAL. 06 — Breakdown (4-Stage Automation Collision: Think. Build. Check. Done!)</title>
+<link rel="stylesheet" href="shared/swiss-theme.css">
+<script type="importmap">
+{ "imports": { "three": "./shared/vendor/three.module.js", "three/addons/": "./shared/vendor/addons/" } }
+</script>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<script type="module">
+import { sampleAudio, prog, easeOutCubic, easeInOutCubic, easeOutExpo } from './shared/audio-data.js';
+import {
+  THREE, createStage, makeMaterials, studioLights, shadowCatcher, addCadEdges,
+  makeGear, slabGeometry, makeConduit, setConduit, conduitPoint, orbit, lerp, smooth, springIn,
+} from './shared/three-stage.js';
+import { buildMovement, poseMovement } from './shared/movement.js';
+import {
+  loadEditorialFonts, fontPx, F_DISP_BLACK, F_MONO, F_MONO_BOLD,
+  drawSwissPoster, drawMonographCaption, drawEditorialChrome,
+} from './shared/fonts.js';
+import { drawVelvetBench, drawDraftingPaper, drawDimensionCallout, drawDataTrace, PALETTE, W, H, CX, CY, loadImage } from './shared/horology-engine.js';
+import { BOTS, BOTS_8, swarmBot, drawBotHead, drawBotArm, drawBotSignal, botDance } from './shared/bot-squad.js';
+
+const OFFSET = 70.0;
+const S = createStage({ fov: 30, exposure: 1.06 });
+const { scene, camera, ctx } = S;
+
+let botDark = null;
+let M, lights, thinkCore, buildGroup, checkGroup, doneGroup, doneMovement, riserGroup;
+
+const CUES = [
+  { t0: 0.48, t1: 1.50, step: 0, text: 'THINK IT.', slam: false },
+  { t0: 1.50, t1: 2.45, step: 1, text: 'BUILD IT.', slam: false },
+  { t0: 2.45, t1: 3.01, step: 2, text: 'CHECK IT.', slam: false },
+  { t0: 3.01, t1: 3.52, step: 3, text: 'DONE!',     slam: true  },
+
+  { t0: 3.52, t1: 5.45, step: 0, text: 'THINK IT',  slam: false },
+  { t0: 5.45, t1: 6.78, step: 1, text: 'BUILD IT',  slam: false },
+  { t0: 6.78, t1: 8.15, step: 3, text: 'DONE!',     slam: true  },
+
+  { t0: 8.45, t1: 9.45, step: 0, text: 'THINK IT!', slam: true  },
+  { t0: 9.45, t1: 10.39, step: 1, text: 'BUILD IT!', slam: true },
+  { t0: 10.39, t1: 10.93, step: 2, text: 'CHECK IT!', slam: true },
+  { t0: 10.93, t1: 12.10, step: 3, text: 'DONE!',    slam: true  },
+];
+
+const ready = (async () => {
+  await Promise.all([
+    loadEditorialFonts(),
+    loadImage('assets/logo/WanJu Bot/wanju-bot-v21-color-on-dark.svg').then(img => { botDark = img; }),
+  ]);
+  M = makeMaterials();
+  lights = studioLights(scene, { key: 2.6, rim: 1.8 });
+
+  const ground = shadowCatcher(M, 9000, 0);
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.y = -32;
+  scene.add(ground);
+
+  // STAGE 01: Spinning 3D CAD Wireframe + Dark Rhodium Icosahedron Core (paired with dense 2D Blueprint DAG!)
+  thinkCore = new THREE.Group();
+  const coreInner = new THREE.Mesh(new THREE.IcosahedronGeometry(76, 1), M.gunmetal);
+  addCadEdges(coreInner, 0x1effd8, 0.72, 10);
+  const coreOuter = new THREE.Mesh(new THREE.IcosahedronGeometry(118, 1), M.wireMint);
+  const coreRing = new THREE.Mesh(new THREE.TorusGeometry(155, 1.5, 10, 100), M.mint);
+  coreRing.rotation.x = Math.PI / 2;
+  thinkCore.add(coreInner, coreOuter, coreRing);
+  thinkCore.userData.inner = coreInner;
+  thinkCore.userData.outer = coreOuter;
+  scene.add(thinkCore);
+
+  // STAGE 02: 4-Lane 3D Brushed-Steel & Satin-Brass Fabrication Tracks (ZERO plastic mint gears!)
+  buildGroup = new THREE.Group();
+  buildGroup.userData.lanes = [];
+  [-450, -150, 150, 450].forEach((lx, i) => {
+    const bed = new THREE.Mesh(slabGeometry(224, 800, 14, 8), M.blackSteel);
+    bed.rotation.x = -Math.PI / 2; bed.position.set(lx, -18, 0); bed.receiveShadow = true;
+    const railL = new THREE.Mesh(new THREE.BoxGeometry(2.5, 10, 780), M.mint); railL.position.set(lx - 106, -9, 0);
+    const railR = new THREE.Mesh(new THREE.BoxGeometry(2.5, 10, 780), M.mint); railR.position.set(lx + 106, -9, 0);
+    const gA = makeGear(M, { teeth: 24, radius: 82, thickness: 14, spokes: 5, mat: i % 2 === 0 ? 'steel' : 'gunmetal', mintRing: i % 2 === 1 });
+    addCadEdges(gA.userData.mesh, 0xe4eaf0, 0.22, 26);
+    gA.rotation.x = -Math.PI / 2;
+    const gB = makeGear(M, { teeth: 18, radius: 64, thickness: 14, spokes: 4, mat: i % 2 === 0 ? 'brass' : 'brushed' });
+    gB.rotation.x = -Math.PI / 2;
+    const cap = new THREE.Mesh(slabGeometry(186, 48, 12, 12), M.titanium);
+    cap.rotation.x = -Math.PI / 2; cap.castShadow = true;
+    addCadEdges(cap, 0xffffff, 0.25, 25);
+    buildGroup.add(bed, railL, railR, gA, gB, cap);
+    buildGroup.userData.lanes.push({ lx, gA, gB, cap });
+  });
+  scene.add(buildGroup);
+
+  // STAGE 03: HIGH-KEY IVORY OPTICAL LASER QC SCANNER!
+  checkGroup = new THREE.Group();
+  checkGroup.userData.modules = [];
+  [-450, -150, 150, 450].forEach((mx) => {
+    const m = makeGear(M, { teeth: 26, radius: 112, thickness: 18, spokes: 5, mat: 'gunmetal', mintRing: true });
+    addCadEdges(m.userData.mesh, 0x101216, 0.45, 24);
+    m.rotation.x = -Math.PI / 2; m.position.set(mx, 28, -20);
+    checkGroup.add(m);
+    checkGroup.userData.modules.push({ mesh: m, x: mx });
+  });
+  const gantry = new THREE.Group();
+  const beam = new THREE.Mesh(new THREE.BoxGeometry(5, 350, 740), new THREE.MeshBasicMaterial({ color: 0x1effd8, transparent: true, opacity: 0.36 }));
+  beam.position.y = 140;
+  const bar = new THREE.Mesh(new THREE.BoxGeometry(12, 14, 760), M.blackSteel);
+  bar.position.y = 315;
+  const lineGlow = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.2, 760, 12), M.mint);
+  lineGlow.rotation.x = Math.PI / 2; lineGlow.position.y = 42;
+  gantry.add(beam, bar, lineGlow);
+  checkGroup.add(gantry);
+  checkGroup.userData.gantry = gantry;
+  scene.add(checkGroup);
+
+  // STAGE 04: DONE! — Tightly Locked Brushed-Metal Caliber + Expanding Mint Shockwave
+  doneGroup = new THREE.Group();
+  doneMovement = buildMovement(M);
+  doneMovement.root.rotation.x = -Math.PI / 2;
+  doneGroup.add(doneMovement.root);
+  doneGroup.userData.shock = new THREE.Mesh(new THREE.TorusGeometry(245, 3.2, 12, 140), M.mint);
+  doneGroup.userData.shock.rotation.x = -Math.PI / 2; doneGroup.userData.shock.position.y = 20;
+  doneGroup.add(doneGroup.userData.shock);
+  scene.add(doneGroup);
+
+  // CATAPULT RISER (12.00 - 16.00s): 5 Concentric Contracting Brushed-Steel + Mint Rings!
+  riserGroup = new THREE.Group();
+  riserGroup.userData.rings = [];
+  for (let i = 0; i < 5; i++) {
+    const r = new THREE.Mesh(new THREE.TorusGeometry(175 + i * 76, i === 0 ? 3.5 : 1.8, 12, 128), i % 2 === 0 ? M.mint : M.steel);
+    riserGroup.add(r); riserGroup.userData.rings.push(r);
+  }
+  const riserGear = makeGear(M, { teeth: 32, radius: 145, thickness: 14, spokes: 6, mat: 'gunmetal', mintRing: true });
+  addCadEdges(riserGear.userData.mesh, 0x1effd8, 0.4, 24);
+  riserGroup.add(riserGear); riserGroup.userData.gear = riserGear;
+  scene.add(riserGroup);
+})();
+
+/** Ultra-dense 2D Swiss Architectural Blueprint DAG Graph drawn behind the 3D Wireframe Core on "THINK IT." */
+function drawBlueprintDAG(ctx, t, lp) {
+  ctx.save();
+  // Fine cyan-slate blueprint grid
+  ctx.strokeStyle = 'rgba(30, 255, 216, 0.065)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let x = 80; x <= 1840; x += 48) { ctx.moveTo(x + 0.5, 96); ctx.lineTo(x + 0.5, 984); }
+  for (let y = 96; y <= 984; y += 48) { ctx.moveTo(80, y + 0.5); ctx.lineTo(1840, y + 0.5); }
+  ctx.stroke();
+
+  const p1 = easeOutExpo(Math.min(1, lp * 2.4));
+  const p2 = easeOutCubic(prog(lp, 0.25, 0.85));
+
+  const tier1 = [
+    { x: 520, y: 360, id: 'NODE 01 · PLAN', spec: 'DAG.SPLIT -> 4' },
+    { x: 1400, y: 360, id: 'NODE 02 · SYNTH', spec: 'GEAR.RATIO 2:1' },
+    { x: 520, y: 710, id: 'NODE 03 · BUILD', spec: 'PARALLEL ×4' },
+    { x: 1400, y: 710, id: 'NODE 04 · AUDIT', spec: 'TOL ±0.000mm' },
+  ];
+  const leaves = [
+    [220, 280], [220, 440], [1700, 280], [1700, 440],
+    [220, 630], [220, 790], [1700, 630], [1700, 790],
+  ];
+
+  tier1.forEach((n, i) => {
+    const midX = CX + (n.x - CX) * 0.45;
+    drawDataTrace(ctx, [[CX, CY], [midX, CY], [midX, n.y], [n.x, n.y]], p1, (t * 1.6 + i * 0.25) % 1, {
+      color: '#1EFFD8', width: 1.6, alpha: 0.85, packets: 2,
+    });
+    // Node card
+    if (p1 > 0.35) {
+      ctx.fillStyle = 'rgba(10, 13, 18, 0.92)';
+      ctx.fillRect(n.x - 108, n.y - 34, 216, 68);
+      ctx.strokeStyle = 'rgba(30, 255, 216, 0.65)';
+      ctx.strokeRect(n.x - 108.5, n.y - 34.5, 217, 69);
+      ctx.font = fontPx(F_MONO_BOLD, 11); ctx.fillStyle = '#1EFFD8';
+      ctx.fillText(n.id, n.x - 94, n.y - 8);
+      ctx.font = fontPx(F_MONO, 10); ctx.fillStyle = '#A0A8B0';
+      ctx.fillText(n.spec, n.x - 94, n.y + 16);
+    }
+    // Second-tier orthogonal leaf traces
+    for (let k = 0; k < 2; k++) {
+      const [lx, ly] = leaves[i * 2 + k];
+      drawDataTrace(ctx, [[n.x + (lx < n.x ? -108 : 108), n.y], [(n.x + lx) / 2, n.y], [(n.x + lx) / 2, ly], [lx, ly]], p2, (t * 2 + k * 0.4) % 1, {
+        color: 'rgba(160, 168, 176, 0.5)', width: 1, alpha: 0.85, packets: 1,
+      });
+      if (p2 > 0.4) {
+        ctx.fillStyle = '#0D1014'; ctx.fillRect(lx - 44, ly - 15, 88, 30);
+        ctx.strokeStyle = 'rgba(160,168,176,0.4)'; ctx.strokeRect(lx - 44.5, ly - 15.5, 89, 31);
+        ctx.font = fontPx(F_MONO, 9.5); ctx.fillStyle = '#DCE2E8';
+        ctx.textAlign = 'center'; ctx.fillText(`SPEC 0${i * 2 + k + 1}`, lx, ly + 4); ctx.textAlign = 'left';
+      }
+    }
+  });
+  ctx.restore();
+}
+
+function draw(t) {
+  const g = OFFSET + t;
+  const a = sampleAudio(g);
+  thinkCore.visible = false; buildGroup.visible = false; checkGroup.visible = false;
+  doneGroup.visible = false; riserGroup.visible = false;
+  camera.up.set(0, 1, 0);
+
+  let active = null;
+  for (const c of CUES) if (t >= c.t0 && t < c.t1) { active = c; break; }
+  const riser = t >= 12.0;
+
+  let paper = 0, flash = 0, zoom = 1 + a.kick * 0.014, fig = '', caption = '';
+
+  if (!riser && active) {
+    const lp = prog(t, active.t0, active.t1);
+
+    if (active.step === 0) {
+      // STAGE 01: THINK IT — Dense 2D Blueprint DAG + MIND Bot Orchestrating 4 Peripheral Bot Nodes!
+      drawVelvetBench(ctx, a, { lampY: CY, lampStrength: 0.10, gridAlpha: 0 });
+      drawBlueprintDAG(ctx, t, lp);
+      thinkCore.visible = true;
+      thinkCore.position.set(0, 0, 0);
+      thinkCore.userData.inner.rotation.set(t * 0.9, t * 1.3, 0);
+      thinkCore.userData.outer.rotation.set(-t * 0.5, t * 0.7, 0);
+      orbit(camera, new THREE.Vector3(0, 0, 0), 1450 - lp * 120, -0.2 + lp * 0.35, 0.25);
+      S.render(); S.composite();
+
+      // 1 -> 4 -> 8 EXPONENTIAL CASCADE ("一生二、二生四、四生八"): MIND dispatches to 4 Tier-1 Bots -> 8 Leaf Sub-Bots!
+      const dM = botDance(t, a, 0);
+      const pop1 = easeOutExpo(Math.min(1, lp * 4.0));
+      const pop2 = easeOutExpo(prog(lp, 0.16, 0.58));
+      const pop3 = easeOutExpo(prog(lp, 0.34, 0.82));
+      const tier1Bots = [
+        { i: 0, x: 520,  y: 280, flip: false },
+        { i: 1, x: 520,  y: 632, flip: false },
+        { i: 2, x: 1400, y: 280, flip: true  },
+        { i: 3, x: 1400, y: 632, flip: true  },
+      ];
+      tier1Bots.forEach((db, idx) => {
+        if (pop2 <= 0.01) return;
+        const d = botDance(t, a, db.i);
+        drawBotSignal(ctx, CX, 222, db.x, db.y, BOTS[db.i].color, (t * 2.2 + idx * 0.25) % 1, 0.72 * pop2);
+        drawBotHead(ctx, db.x, db.y + d.bobY * 0.5, {
+          bot: BOTS[db.i], scale: 0.34 * pop2, flipX: db.flip, tilt: d.tilt,
+          expr: db.i === 2 ? 'loupe' : 'focus', lookX: db.flip ? -0.6 : 0.6, lookY: 0.2,
+          ledPulse: 0.75 + a.kick * 0.25, alpha: pop2, tag: BOTS[db.i].id,
+        });
+      });
+      // 8 Tier-2 Leaf Bots sprouting right onto the 8 peripheral blueprint spec leaves!
+      const leafPos = [
+        [220, 224, false], [220, 384, false], [1700, 224, true], [1700, 384, true],
+        [220, 574, false], [220, 734, false], [1700, 574, true], [1700, 734, true],
+      ];
+      if (pop3 > 0.01) {
+        leafPos.forEach(([lx, ly, flip], k) => {
+          const d = botDance(t, a, k + 4);
+          drawBotHead(ctx, lx, ly + d.bobY * 0.4, {
+            bot: swarmBot(k), scale: 0.24 * pop3, flipX: flip, tilt: d.tilt,
+            expr: 'focus', lookX: flip ? -0.7 : 0.7, lookY: 0,
+            ledPulse: 0.65 + a.kick * 0.35, alpha: pop3, shadow: false,
+          });
+        });
+      }
+      drawBotHead(ctx, CX, 212 + dM.bobY * 0.6, {
+        bot: BOTS[0], scale: 0.52 * pop1, tilt: dM.tilt, expr: 'scan', lookX: 0, lookY: 0.45,
+        ledPulse: 0.9 + a.kick * 0.1, alpha: pop1, outlineAccent: true, tag: '1 → 4 → 8 CASCADE',
+      });
+
+      // Editorial bottom Swiss stencil headline
+      drawSwissPoster(ctx, ['THINK IT.'], { cy: 912, size: 128, accentIdx: -1, alpha: easeOutExpo(Math.min(1, lp * 4)) });
+      fig = 'STAGE 01'; caption = 'One mind branches exponentially into four and eight agents.';
+    } else if (active.step === 1) {
+      // STAGE 02: BUILD IT — 8 TWIN BOTS (4 PAIRS) Hovering Above the 4 Parallel 3D Fabrication Tracks!
+      drawVelvetBench(ctx, a, { lampY: 420, lampStrength: 0.10 + a.kick * 0.04, gridAlpha: 0 });
+      buildGroup.visible = true;
+      orbit(camera, new THREE.Vector3(0, 20, 20), 1700 - lp * 130, 0.20 - lp * 0.40, 0.48);
+      buildGroup.userData.lanes.forEach((ln, i) => {
+        const s = springIn(prog(lp, i * 0.07, 0.52 + i * 0.07));
+        const sep = (1 - s) * 230;
+        ln.gA.position.set(ln.lx, 12, -84 - sep);
+        ln.gB.position.set(ln.lx, 12, 62 + sep);
+        ln.gA.rotation.z = a.gearPhase * 2.2 + t * 3.0;
+        ln.gB.rotation.z = -(a.gearPhase * 2.2 + t * 3.0) * (24 / 18) + 0.15;
+        ln.cap.position.set(ln.lx, lerp(250, 32, springIn(prog(lp, 0.32 + i * 0.06, 0.78))), -10);
+      });
+      S.render(); S.composite();
+
+      // 8 Bots (4 twin pairs!) stationed above the 4 lanes reaching 8 IK arms down onto upper & lower 3D gears!
+      const tools = ['claw', 'tweezers', 'wrench', 'oiler'];
+      buildGroup.userData.lanes.forEach((ln, i) => {
+        const topP = S.toScreen(new THREE.Vector3(ln.lx, 120, -180));
+        const gAP = S.toScreen(ln.gA.position);
+        const gBP = S.toScreen(ln.gB.position);
+        // Lead Bot (left of lane) + Twin Sub-Bot (right of lane)
+        const pair = [
+          { bot: BOTS_8[i],     ox: -58, oy: -12, tp: gAP, flip: false, tool: tools[i],           bend: -1 },
+          { bot: BOTS_8[i + 4], ox:  58, oy:  18, tp: gBP, flip: true,  tool: tools[(i + 1) % 4], bend:  1 },
+        ];
+        pair.forEach((pb, k) => {
+          const d = botDance(t, a, i * 2 + k);
+          const bx = topP.x + pb.ox;
+          const by = 225 + pb.oy + d.bobY * 0.7;
+          drawBotArm(ctx, bx, by + 34, pb.tp.x, pb.tp.y - 10, {
+            bot: pb.bot, bend: pb.bend, len1: 185, len2: 180, tool: pb.tool,
+          });
+          drawBotHead(ctx, bx, by, {
+            bot: pb.bot, scale: k === 0 ? 0.36 : 0.30, flipX: pb.flip, tilt: d.tilt,
+            expr: (i === 2 && k === 0) ? 'loupe' : 'focus', lookX: 0, lookY: 0.75,
+            ledPulse: 0.75 + a.kick * 0.25, tag: pb.bot.id,
+          });
+        });
+      });
+
+      drawSwissPoster(ctx, ['BUILD IT.'], { cy: 912, size: 128, accentIdx: -1, alpha: easeOutExpo(Math.min(1, lp * 4)) });
+      fig = 'STAGE 02'; caption = 'Eight paired bots forge four parallel steel and brass trains.';
+    } else if (active.step === 2) {
+      // STAGE 03: CHECK IT — HIGH-KEY IVORY LASER QA + Ink-Chassis OPTIC Bot Riding the Live Laser Gantry!
+      paper = 1.0;
+      drawDraftingPaper(ctx, {
+        gridStep: 56, margin: 44,
+        titleBlock: { dwg: 'DWG 06 · LASER QC SCAN', sub: 'TOL 0.00μm · ZERO DEFECT', note: 'STAGE 03 // CHECK IT', status: '4/4 PASS', sheet: 'SHEET 06 OF 08' },
+      });
+      checkGroup.visible = true;
+      orbit(camera, new THREE.Vector3(0, 35, 10), 1780, 0.0, 0.58);
+      const scanX = lerp(-660, 660, easeInOutCubic(lp));
+      checkGroup.userData.gantry.position.x = scanX;
+      checkGroup.userData.modules.forEach((m, i) => { m.mesh.rotation.z = a.gearPhase * 1.4 * (i % 2 === 0 ? 1 : -1); });
+      S.render(); S.composite();
+
+      // Ink-chassis OPTIC Bot rides right atop the moving 3D laser gantry firing the optical audit!
+      const gp = S.toScreen(new THREE.Vector3(scanX, 325, -40));
+      const dO = botDance(t, a, 2);
+      drawBotHead(ctx, gp.x, Math.max(195, gp.y - 40) + dO.bobY * 0.5, {
+        bot: BOTS[2], scale: 0.50, tilt: dO.tilt * 0.6, expr: 'loupe', lookX: 0.2, lookY: 0.85,
+        ledPulse: 1.0, paper: true, outlineAccent: true, tag: 'OPTIC · LASER AUDIT',
+      });
+
+      // Diegetic Rotring-ink QC verification badges flipping to OK / PASS strictly behind the laser!
+      const labels = [['SPEC: OK', 'TOL ±0.000mm'], ['MESH: PASS', 'BACKLASH 0°'], ['BEAT: PASS', '120.00 BPM'], ['CRC: OK', '4/4 VERIFIED']];
+      [-450, -150, 150, 450].forEach((mx, i) => {
+        if (scanX >= mx - 18) {
+          const sc = S.toScreen(new THREE.Vector3(mx, 48, -20));
+          drawDimensionCallout(ctx, sc.x, sc.y - 36, sc.x + 26, sc.y - 165, labels[i][0], labels[i][1], { paper: true, accent: true, progress: 1 });
+        }
+      });
+      // Stark ink Archivo Black headline centered cleanly above bottom border (zero overlap with title block!)
+      ctx.save();
+      ctx.font = fontPx(F_DISP_BLACK, 122);
+      ctx.fillStyle = '#101216';
+      ctx.textAlign = 'center';
+      ctx.fillText('CHECK IT.', CX - 130, 938);
+      ctx.textAlign = 'left';
+      ctx.restore();
+      fig = 'STAGE 03'; caption = 'Optical metrology laser confirms zero tolerance error.';
+    } else {
+      // STAGE 04: DONE! — 1-Beat Inverted Electric Mint Poster Slam -> Locked 3D Caliber + All 4 Bots With Synchronized CHECK Eyes!
+      if (lp < 0.22 && active.slam) {
+        drawSwissPoster(ctx, ['DONE!'], { size: 370, invert: true, scale: 1.0 + (0.22 - lp) * 0.45 });
+      } else {
+        drawVelvetBench(ctx, a, { lampY: 420, lampStrength: 0.11, gridAlpha: 0 });
+        drawSwissPoster(ctx, ['DONE!'], { cy: CY, size: 340, outlineOnly: true, alpha: 0.28 });
+        doneGroup.visible = true;
+        const slam = springIn(Math.min(1.4, lp * 3.0));
+        orbit(camera, new THREE.Vector3(0, 30, 0), 1520 - lp * 90, -0.16 + lp * 0.24, 0.44);
+        poseMovement(doneMovement, { spin: a.gearPhase * 1.8, explode: Math.max(0.02, (1 - slam) * 1.25), spread: Math.max(0, (1 - slam) * 1.5), beat: g * 2, osc: g * Math.PI * 8 });
+        doneGroup.userData.shock.scale.setScalar(0.6 + easeOutExpo(lp) * 3.4);
+        doneGroup.userData.shock.visible = lp < 0.85;
+        S.render(); S.composite();
+
+        // All 8 colored Bots pop into a synchronized victorious crescent arc flanking the locked caliber with CHECK (✓) eyes!
+        const pop = springIn(prog(lp, active.slam ? 0.20 : 0.0, active.slam ? 0.60 : 0.42));
+        for (let i = 0; i < 8; i++) {
+          const u = (i / 7) * 2 - 1; // -1..1
+          const vx = CX + u * 745;
+          const vy = 220 + u * u * 95;
+          const d = botDance(t, a, i);
+          drawBotHead(ctx, vx, lerp(vy - 110, vy, pop) + d.bobY, {
+            bot: BOTS_8[i], scale: i % 2 === 0 ? 0.40 : 0.34, flipX: i >= 4, tilt: d.tilt * 1.1,
+            expr: 'check', lookX: 0, lookY: 0, ledPulse: 1.0, alpha: pop,
+            outlineAccent: true, tag: `${BOTS_8[i].id} · OK`,
+          });
+        }
+
+        drawSwissPoster(ctx, ['DONE!'], { cy: 922, size: 126, accentIdx: 0, alpha: 0.95 });
+      }
+      fig = 'STAGE 04'; caption = 'All eight synchronized bots lock flush onto the master shaft.';
+    }
+
+    // Minimalist Swiss top 4-step indicator rail
+    const names = ['01 THINK', '02 BUILD', '03 CHECK', '04 DONE'];
+    const isInv = active.step === 3 && lp < 0.22 && active.slam;
+    if (!isInv) {
+      for (let i = 0; i < 4; i++) {
+        const bx = CX - 340 + i * 180;
+        const isCur = i === active.step, isPast = active.step > i;
+        ctx.fillStyle = isCur ? (paper > 0.5 ? '#101216' : '#1EFFD8') : (paper > 0.5 ? 'rgba(16,18,22,0.16)' : 'rgba(255,255,255,0.12)');
+        ctx.fillRect(bx, 68, 140, isCur ? 3 : 1);
+        ctx.font = fontPx(F_MONO_BOLD, 10.5);
+        ctx.fillStyle = isCur ? (paper > 0.5 ? '#007C66' : '#1EFFD8') : (isPast ? (paper > 0.5 ? '#101216' : '#F4F6F8') : (paper > 0.5 ? 'rgba(16,18,22,0.45)' : 'rgba(160,168,176,0.45)'));
+        ctx.fillText(names[i], bx, 58);
+      }
+    }
+  } else if (riser) {
+    // CATAPULT RISER (12.00 - 16.00s): 16-BOT DUAL-ORBIT CONVERGENCE SWARM (4 Inner + 12 Outer Counter-Rotating Rings)!
+    drawVelvetBench(ctx, a, { lampY: CY, lampStrength: 0.11 + prog(t, 12, 15.2) * 0.08, gridAlpha: 0 });
+    riserGroup.visible = true;
+    const charge = easeInOutCubic(prog(t, 12.0, 15.2));
+    camera.position.set(0, 0, lerp(1850, 1180, charge));
+    camera.lookAt(0, 0, 0);
+    riserGroup.userData.rings.forEach((r, i) => {
+      r.scale.setScalar(Math.max(0.25, (1.15 - charge * 0.55) + a.other * 0.12));
+      r.rotation.set(t * (0.4 + i * 0.18) * (i % 2 ? 1 : -1), t * (0.5 + i * 0.14), 0);
+    });
+    riserGroup.userData.gear.rotation.z = t * t * 0.4;
+    riserGroup.userData.gear.scale.setScalar(1 - charge * 0.25);
+    S.render(); S.composite();
+
+    // Outer Ring: 12 Multi-Colored Swarm Bots spiraling counter-clockwise!
+    for (let i = 0; i < 12; i++) {
+      const ang = (i / 12) * Math.PI * 2 - charge * 1.15;
+      const radX = lerp(845, 420, charge);
+      const radY = lerp(435, 275, charge);
+      const bx = CX + Math.cos(ang) * radX;
+      const by = CY + Math.sin(ang) * radY;
+      const bot = swarmBot(i);
+      drawBotSignal(ctx, bx, by, CX, CY, bot.color, (t * 2.6 + i * 0.08) % 1, 0.52);
+      drawBotHead(ctx, bx, by, {
+        bot, scale: lerp(0.32, 0.24, charge), flipX: bx > CX,
+        tilt: Math.sin(t * 10 + i) * 0.08, expr: charge > 0.65 ? 'focus' : 'neutral',
+        lookX: bx > CX ? -0.75 : 0.75, lookY: by < CY ? 0.5 : -0.5,
+        ledPulse: 0.7 + charge * 0.3, shadow: false,
+      });
+    }
+    // Inner Ring: 4 Primary Lead Bots spiraling clockwise!
+    for (let i = 0; i < 4; i++) {
+      const ang = (i * Math.PI) / 2 + Math.PI / 4 + charge * 1.65;
+      const radX = lerp(520, 245, charge);
+      const radY = lerp(290, 175, charge);
+      const bx = CX + Math.cos(ang) * radX;
+      const by = CY + Math.sin(ang) * radY;
+      drawBotSignal(ctx, bx, by, CX, CY, BOTS[i].color, (t * 3.1 + i * 0.25) % 1, 0.90);
+      drawBotHead(ctx, bx, by, {
+        bot: BOTS[i], scale: lerp(0.46, 0.34, charge), flipX: bx > CX,
+        tilt: Math.sin(t * 10 + i) * 0.08, expr: charge > 0.7 ? 'focus' : 'happy',
+        lookX: bx > CX ? -0.75 : 0.75, lookY: by < CY ? 0.5 : -0.5,
+        ledPulse: 0.8 + charge * 0.2, outlineAccent: true, tag: BOTS[i].id,
+      });
+    }
+
+    if (botDark) {
+      const sc = 0.72 + charge * 0.35;
+      const bw = 104 * sc, bh = bw * (302 / 364);
+      ctx.drawImage(botDark, CX - bw / 2, CY - bh / 2, bw, bh);
+    }
+    for (const h of [15.25, 15.50, 15.75]) {
+      if (t >= h && t < h + 0.15) flash = Math.max(flash, (1 - (t - h) / 0.15) * 0.42);
+    }
+    fig = '16-BOT IGNITION'; caption = 'Sixteen agents spiral into full chronometer convergence.';
+  } else {
+    drawVelvetBench(ctx, a, { lampY: CY, lampStrength: 0.10, gridAlpha: 0 });
+    doneGroup.visible = true;
+    orbit(camera, new THREE.Vector3(0, 40, 0), 1750, 0, 0.5);
+    poseMovement(doneMovement, { spin: a.gearPhase * 1.4, explode: 0.4, beat: g * 2, osc: g * Math.PI * 8 });
+    S.render(); S.composite();
+  }
+
+  if (fig && !(active && active.step === 3 && prog(t, active.t0, active.t1) < 0.22 && active.slam)) {
+    if (paper < 0.5) drawMonographCaption(ctx, fig, caption, { paper: false });
+    drawEditorialChrome(ctx, a, { cal: 'CAL. 06', section: 'AUTOMATION LOOP', agents: riser ? 'IGNITION' : '4 PIPELINE', paper: paper > 0.5 });
+  }
+
+  S.post.present(g, {
+    bloom: paper > 0.5 ? 0.14 : 0.50,
+    halation: paper > 0.5 ? 0 : 0.24,
+    threshold: 0.80,
+    ca: paper > 0.5 ? 0.4 : 1.3 + a.kick * 1.2,
+    grain: paper > 0.5 ? 0.036 : 0.048,
+    vignette: paper > 0.5 ? 0.18 : 0.42,
+    paper,
+    zoom,
+    flash,
+  });
+}
+
+window.film = {
+  duration: 16.0,
+  ready,
+  frame(t) { draw(t); },
+};
+</script>
+</body>
+</html>

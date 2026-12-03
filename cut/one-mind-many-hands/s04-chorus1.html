@@ -1,0 +1,457 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CAL. 04 — Chorus 1 (Swiss Editorial Poster × 3D Brushed-Metal Exploded Caliber)</title>
+<link rel="stylesheet" href="shared/swiss-theme.css">
+<script type="importmap">
+{ "imports": { "three": "./shared/vendor/three.module.js", "three/addons/": "./shared/vendor/addons/" } }
+</script>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<script type="module">
+import { sampleAudio, prog, easeOutCubic, easeInOutCubic, easeOutExpo } from './shared/audio-data.js';
+import {
+  THREE, createStage, makeMaterials, studioLights, shadowCatcher, addCadEdges,
+  makeConduit, setConduit, conduitPoint, orbit, lerp, smooth, springIn, clamp01, slabGeometry,
+} from './shared/three-stage.js';
+import { buildMovement, poseMovement, AGENT_ANGLES } from './shared/movement.js';
+import {
+  loadEditorialFonts, fontPx, F_DISP_BLACK, F_DISP_COND, F_MONO, F_MONO_BOLD,
+  drawSwissPoster, drawMonographCaption, drawWitschiScope, drawEditorialChrome,
+} from './shared/fonts.js';
+import { drawVelvetBench, drawDimensionCallout, drawCurvedText, drawQCLaserBeam, PALETTE, W, H, CX, CY } from './shared/horology-engine.js';
+import { BOTS, BOTS_8, drawBotHead, drawBotArm, drawBotSignal, botDance } from './shared/bot-squad.js';
+
+const OFFSET = 32.0;
+const S = createStage({ fov: 30, exposure: 1.08 });
+const { scene, camera, ctx } = S;
+
+let M, lights, mv, frame, conduits, packets, glass, laser;
+
+const ready = (async () => {
+  await loadEditorialFonts();
+  M = makeMaterials();
+  lights = studioLights(scene, { key: 2.6, rim: 1.9 });
+
+  const ground = shadowCatcher(M, 9000, 0);
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.y = -32;
+  scene.add(ground);
+
+  mv = buildMovement(M);
+  mv.root.rotation.x = -Math.PI / 2;
+  scene.add(mv.root);
+
+  // Precision Brushed-Titanium Clamping Frame ("Zero slack inside the frame")
+  frame = new THREE.Group();
+  const bars = [[0, 465, 1080, 56], [0, -465, 1080, 56], [512, 0, 56, 986], [-512, 0, 56, 986]];
+  frame.userData.bars = bars.map(([x, y, w, h]) => {
+    const m = new THREE.Mesh(slabGeometry(w, h, 28, 8), M.titanium);
+    m.castShadow = true; m.receiveShadow = true;
+    addCadEdges(m, 0x1effd8, 0.35, 24);
+    m.userData.home = new THREE.Vector3(x, y, 0);
+    frame.add(m);
+    return m;
+  });
+  frame.rotation.x = -Math.PI / 2;
+  scene.add(frame);
+
+  conduits = AGENT_ANGLES.map(a => {
+    const c = makeConduit(M, [[0, 40, 0], [Math.cos(a) * 200, 165, -Math.sin(a) * 200], [Math.cos(a) * 470, 320, -Math.sin(a) * 470]], { radius: 2.0, tension: 0.5 });
+    scene.add(c); return c;
+  });
+  packets = conduits.map(() => { const p = new THREE.Mesh(new THREE.SphereGeometry(6, 14, 10), M.whiteGlow); scene.add(p); return p; });
+
+  glass = new THREE.Mesh(new THREE.CylinderGeometry(355, 355, 12, 128), M.sapphire);
+  scene.add(glass);
+  laser = new THREE.Mesh(new THREE.CylinderGeometry(2.0, 2.0, 1500, 12), M.mint);
+  laser.rotation.x = Math.PI / 2;
+  scene.add(laser);
+})();
+
+function draw(t) {
+  const g = OFFSET + t;
+  const a = sampleAudio(g);
+  frame.visible = false; glass.visible = false; laser.visible = false;
+  conduits.forEach(c => (c.visible = false)); packets.forEach(p => (p.visible = false));
+  if (mv.L.bezel) mv.L.bezel.visible = true;
+  camera.up.set(0, 1, 0);
+
+  const spin = a.gearPhase * 1.65;
+  lights.warm.intensity = (t >= 4.72 && t < 7.30) ? 3.4e5 : 0;
+  let explode = 0.88 + a.kick * 0.22, spread = 0, flash = 0, zoom = 1 + a.kick * 0.014;
+  let fig = '', caption = '', agents = '1 → 4 PARALLEL';
+
+  drawVelvetBench(ctx, a, { lampY: 380, lampStrength: 0.10 + a.kick * 0.05, gridAlpha: 0 });
+
+  if (t < 1.48) {
+    // SHOT A: COLLISION!
+    // 0.00 - 0.36s: Pure Full-Bleed Swiss Editorial Poster Slam ("ONE MIND")
+    // 0.36 - 1.48s: Giant Archivo Black "ONE MIND / MANY HANDS" BEHIND the real floating 3D Brushed-Metal Exploded Caliber!
+    if (t < 0.36) {
+      drawSwissPoster(ctx, ['ONE', 'MIND'], {
+        size: 325, lineGap: 0.84, accentIdx: 1, scale: 1.0 + (0.36 - t) * 0.16,
+      });
+      // Crisp vertical hairline axis slicing through poster
+      ctx.strokeStyle = 'rgba(30,255,216,0.45)'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(CX + 0.5, 60); ctx.lineTo(CX + 0.5, H - 60); ctx.stroke();
+    } else {
+      // Monumental 2D editorial typography sitting BEHIND the floating 3D watch layers (genuine Z-depth collision!)
+      const p = easeOutExpo(prog(t, 0.36, 0.72));
+      drawSwissPoster(ctx, ['ONE MIND,', 'MANY HANDS'], {
+        cy: CY + 10, size: 196, lineGap: 0.90, accentIdx: 1, alpha: 0.88 * p, scale: 0.96 + 0.04 * p + a.kick * 0.02,
+      });
+      poseMovement(mv, { spin, explode, beat: g * 2, spread, osc: g * Math.PI * 8, gap: 76 });
+      orbit(camera, new THREE.Vector3(0, 75, 0), 1620 - t * 90, -0.35 + t * 0.14, 0.34);
+      S.render();
+      S.composite();
+
+      // 4 color-coded 2D WanJu Bots stationed cleanly in the 4 outer corners framing the poster & 3D caliber!
+      const cp = S.toScreen(new THREE.Vector3(0, 30 + 76 * explode, 0));
+      const flanks = [
+        { i: 0, x: 180,  y: 235, flip: false, tx: cp.x - 160, ty: cp.y - 30, bend: -1, tool: 'claw' },
+        { i: 2, x: 1740, y: 235, flip: true,  tx: cp.x + 175, ty: cp.y - 40, bend: 1,  tool: 'laser' },
+        { i: 3, x: 180,  y: 830, flip: false, tx: cp.x - 150, ty: cp.y + 85, bend: 1,  tool: 'oiler' },
+        { i: 1, x: 1740, y: 830, flip: true,  tx: cp.x + 165, ty: cp.y + 75, bend: -1, tool: 'tweezers' },
+      ];
+      flanks.forEach((f, k) => {
+        const bp = easeOutExpo(prog(t, 0.38 + k * 0.08, 0.72 + k * 0.08));
+        if (bp <= 0.01) return;
+        const d = botDance(t, a, f.i);
+        const bx = lerp(f.flip ? W + 120 : -120, f.x, bp);
+        const by = f.y + d.bobY;
+        drawBotSignal(ctx, bx, by, cp.x, cp.y, BOTS[f.i].color, (t * 1.4 + k * 0.25) % 1, 0.48 * bp);
+        drawBotArm(ctx, bx + (f.flip ? -46 : 46), by + 40, lerp(bx, f.tx, bp), lerp(by, f.ty, bp), {
+          bot: BOTS[f.i], bend: f.bend, len1: 275, len2: 265, tool: f.tool, alpha: 0.90 * bp,
+        });
+        drawBotHead(ctx, bx, by, {
+          bot: BOTS[f.i], scale: 0.40, flipX: f.flip, tilt: d.tilt,
+          expr: d.blinking ? 'blink' : (f.i === 2 ? 'loupe' : 'focus'),
+          lookX: f.flip ? -0.65 : 0.65, lookY: by < CY ? 0.35 : -0.35,
+          ledPulse: 0.65 + a.kick * 0.35, alpha: bp, tag: BOTS[f.i].id,
+        });
+      });
+      drawDimensionCallout(ctx, cp.x, cp.y, cp.x + 285, cp.y - 235, 'CENTRE WHEEL', '60T SUNRAY STEEL · ONE MIND', {
+        accent: true, progress: smooth(prog(t, 0.45, 0.95)),
+      });
+    }
+    fig = 'FIG. 04A'; caption = 'One centre wheel drives four concurrent trains.';
+  } else if (t < 3.00) {
+    // SHOT B: 1-Beat Inverted Electric Mint Poster Hit -> Low Hero 3D Caliber + 4 Bots Docking on Pinions!
+    const k = (t - 1.48) / 1.52;
+    if (t < 1.72) {
+      drawSwissPoster(ctx, ['MANY', 'HANDS'], {
+        size: 325, lineGap: 0.84, invert: true, scale: 1.0 + (1.72 - t) * 0.14,
+      });
+    } else {
+      drawSwissPoster(ctx, ['ONE MIND,', 'MANY HANDS'], {
+        cy: CY, size: 238, lineGap: 0.88, outlineOnly: true, alpha: 0.34, scale: 1 + a.kick * 0.025,
+      });
+      spread = smooth(prog(g, 34.45, 35.0));
+      poseMovement(mv, { spin, explode: 0.95 + a.kick * 0.2, beat: g * 2, spread, osc: g * Math.PI * 8, gap: 76 });
+      orbit(camera, new THREE.Vector3(0, 120, 0), 1520 - k * 140, 0.48 - k * 0.28, 0.16);
+      S.render();
+      S.composite();
+
+      // 4 color-coded Bots docked in clean top/bottom symmetry pulling the 4 lifting 3D agent pinions!
+      const dRad = 171 + spread * 150;
+      const slots = [
+        { i: 0, x: 280,  y: 295, flip: false, bend: -1, tool: 'claw' },
+        { i: 1, x: 1640, y: 295, flip: true,  bend: 1,  tool: 'tweezers' },
+        { i: 2, x: 280,  y: 745, flip: false, bend: 1,  tool: 'laser' },
+        { i: 3, x: 1640, y: 745, flip: true,  bend: -1, tool: 'wrench' },
+      ];
+      slots.forEach((s, idx) => {
+        const bp = easeOutExpo(prog(t, 1.74 + idx * 0.06, 2.15 + idx * 0.06));
+        const d = botDance(t, a, s.i);
+        const ang = AGENT_ANGLES[s.i];
+        const tp = S.toScreen(new THREE.Vector3(Math.cos(ang) * dRad, 95, -Math.sin(ang) * dRad));
+        const by = s.y + d.bobY;
+        drawBotArm(ctx, s.x + (s.flip ? -50 : 50), by + 44, tp.x, tp.y, {
+          bot: BOTS[s.i], bend: s.bend, len1: 270, len2: 260, tool: s.tool, alpha: 0.92 * bp,
+        });
+        drawBotHead(ctx, s.x, by, {
+          bot: BOTS[s.i], scale: 0.45, flipX: s.flip, tilt: d.tilt,
+          expr: d.blinking ? 'blink' : (s.i === 2 ? 'loupe' : 'neutral'),
+          lookX: s.flip ? -0.6 : 0.6, lookY: by < CY ? 0.3 : -0.3,
+          ledPulse: 0.7 + a.kick * 0.3, alpha: bp, tag: `${BOTS[s.i].code} · ${BOTS[s.i].id}`,
+        });
+      });
+      drawDimensionCallout(ctx, CX - 180, CY + 40, CX - 455, CY - 195, '4× AGENT PINIONS', '30T DARK RHODIUM · 2:1 PARALLEL', {
+        accent: true, progress: smooth(prog(t, 1.80, 2.35)), align: 'right',
+      });
+    }
+    fig = 'FIG. 04B'; caption = 'Four agent wheels lift radially off the mainplate.';
+  } else if (t < 4.72) {
+    // SHOT C: Overhead Plan — Zero Slack inside the Brushed-Titanium Frame + 4 Corner Bots Clamping Inward!
+    const k = (t - 3.0) / 1.72;
+    camera.position.set(0, 2320 - k * 160, 15);
+    camera.up.set(0, 0, -1);
+    camera.lookAt(0, 0, 0);
+    explode = Math.max(0, 1 - smooth(prog(t, 3.0, 4.18))) + a.kick * 0.04;
+    frame.visible = true;
+    const cl = springIn(prog(g, 36.2, 36.8));
+    frame.userData.bars.forEach(b => {
+      const h = b.userData.home;
+      b.position.set(h.x * (1 + (1 - cl) * 0.45), h.y * (1 + (1 - cl) * 0.45), 0);
+    });
+    frame.position.y = 12;
+    poseMovement(mv, { spin, explode, beat: g * 2, osc: g * Math.PI * 8, gap: 76 });
+    S.render();
+    S.composite();
+
+    // 4 colored Bots stationed at the 4 frame corners physically clamping the 3D titanium bars inward!
+    const cornerBots = [
+      { i: 0, x: 255,  y: 220, flip: false, tx: CX - 300, ty: CY - 265, bend: -1, tool: 'wrench' },
+      { i: 1, x: 1665, y: 220, flip: true,  tx: CX + 300, ty: CY - 265, bend: 1,  tool: 'wrench' },
+      { i: 2, x: 255,  y: 830, flip: false, tx: CX - 300, ty: CY + 265, bend: 1,  tool: 'claw' },
+      { i: 3, x: 1665, y: 830, flip: true,  tx: CX + 300, ty: CY + 265, bend: -1, tool: 'claw' },
+    ];
+    cornerBots.forEach((cb) => {
+      const d = botDance(t, a, cb.i);
+      const push = lerp(0.65, 1.0, cl);
+      const bx = lerp(cb.flip ? cb.x + 70 : cb.x - 70, cb.x, cl);
+      const by = cb.y + d.bobY * 0.6;
+      drawBotArm(ctx, bx + (cb.flip ? -48 : 48), by + 40, lerp(bx, cb.tx, push), lerp(by, cb.ty, push), {
+        bot: BOTS[cb.i], bend: cb.bend, len1: 225, len2: 215, tool: cb.tool, alpha: 0.94,
+      });
+      drawBotHead(ctx, bx, by, {
+        bot: BOTS[cb.i], scale: 0.44, flipX: cb.flip, tilt: d.tilt,
+        expr: cl > 0.85 ? 'check' : 'focus',
+        lookX: cb.flip ? -0.7 : 0.7, lookY: by < CY ? 0.4 : -0.4,
+        ledPulse: 0.7 + cl * 0.3, tag: BOTS[cb.i].id,
+      });
+    });
+
+    // Crisp Swiss architectural typography locked cleanly outside the left & right flanks of the titanium frame!
+    ctx.save();
+    ctx.font = fontPx(F_DISP_BLACK, 84);
+    ctx.fillStyle = '#F4F6F8';
+    ctx.fillText('ZERO', 88, 492);
+    ctx.fillStyle = '#1EFFD8';
+    ctx.fillText('SLACK', 88, 572);
+    ctx.font = fontPx(F_MONO, 12);
+    ctx.fillStyle = 'rgba(160,168,176,0.75)';
+    ctx.fillText('TOLERANCE  ±0.000 mm', 90, 616);
+
+    ctx.textAlign = 'right';
+    ctx.font = fontPx(F_DISP_BLACK, 84);
+    ctx.fillStyle = '#F4F6F8';
+    ctx.fillText('INSIDE', W - 88, 492);
+    ctx.fillStyle = '#1EFFD8';
+    ctx.fillText('THE FRAME', W - 88, 572);
+    ctx.font = fontPx(F_MONO, 12);
+    ctx.fillStyle = 'rgba(160,168,176,0.75)';
+    ctx.fillText('CLAMP TORQUE  LOCKED', W - 90, 616);
+    ctx.textAlign = 'left';
+    ctx.restore();
+    if (g > 36.2 && g < 36.36) flash = (1 - (g - 36.2) / 0.16) * 0.24;
+    fig = 'FIG. 04C'; caption = 'Axial play compressed to zero inside the titanium frame.';
+  } else if (t < 7.30) {
+    // SHOT D: Shallow-DOF Macro on Satin-Brass Escapement + OPTIC Bot Firing Optical Laser!
+    const k = (t - 4.72) / 2.58;
+    const sharpPop = easeOutExpo(prog(g, 38.30, 38.65));
+    if (g < 38.28) {
+      drawSwissPoster(ctx, ['EVERY', 'MOVEMENT'], {
+        cy: CY - 10, size: 225, lineGap: 0.88, outlineOnly: true, alpha: 0.38,
+      });
+    } else {
+      drawSwissPoster(ctx, ['SHARP'], {
+        cy: CY, size: 390, accentIdx: 0, alpha: 0.86 * sharpPop, scale: 0.94 + 0.06 * sharpPop + a.snare * 0.03,
+      });
+    }
+    explode = 0.24;
+    if (mv.L.bezel) mv.L.bezel.visible = false;
+    const esc = new THREE.Vector3(-150, 56, -118);
+    orbit(camera, esc, 560 - k * 110, -0.88 + k * 0.55, 0.42 - k * 0.08);
+    lights.warm.intensity = 3.4e5;
+    poseMovement(mv, { spin, explode, beat: g * 2, osc: g * Math.PI * 8, gap: 76 });
+    S.render();
+    S.compositeDOF(960, 540, 520, 340, 7);
+
+    // OPTIC Bot (Ruby Auditor) inspects the 3D club-tooth escapement from lower-left with optical loupe eye & laser arm!
+    const opIn = easeOutExpo(prog(t, 4.78, 5.22));
+    const dO = botDance(t, a, 2);
+    const ox = lerp(80, 295, opIn), oy = 710 + dO.bobY;
+    drawBotArm(ctx, ox + 55, oy + 38, 760, 540, {
+      bot: BOTS[2], bend: 1, len1: 250, len2: 240, tool: 'laser', active: true, alpha: opIn,
+    });
+    drawBotHead(ctx, ox, oy, {
+      bot: BOTS[2], scale: 0.56, tilt: dO.tilt, expr: 'loupe', lookX: 0.72, lookY: -0.25,
+      ledPulse: 0.7 + a.beatHit * 0.3, alpha: opIn, tag: 'BOT-03 · OPTIC AUDITOR',
+    });
+
+    drawDimensionCallout(ctx, 960, 520, 1380, 290, 'ESCAPE WHEEL', '15T CLUB TOOTH · 4.000 Hz CADENCE', {
+      accent: a.beatHit > 0.5, progress: smooth(prog(t, 4.9, 5.5)),
+    });
+    fig = 'FIG. 04D'; caption = 'Club-tooth escapement stepping cleanly on the beat.';
+  } else if (t < 10.20) {
+    // SHOT E: Panoramic 3D Orbit + 4 Glowing Light Conduits + 4 Orbiting Color-Coded Bots Firing Telemetry!
+    const k = (t - 7.3) / 2.9;
+    explode = 0.38 + a.kick * 0.25;
+    spread = 0.92;
+    conduits.forEach((c, i) => {
+      const p = smooth(prog(t, 7.4 + i * 0.1, 8.35 + i * 0.1));
+      setConduit(c, p);
+      packets[i].visible = p > 0.05;
+      if (packets[i].visible) packets[i].position.copy(conduitPoint(c, ((t * 1.35 + i * 0.25) % 1) * p));
+    });
+    poseMovement(mv, { spin, explode, beat: g * 2, spread, osc: g * Math.PI * 8, gap: 76 });
+    orbit(camera, new THREE.Vector3(0, 110, 0), 2020 - k * 240, 0.85 + k * 0.95, 0.52 - k * 0.12);
+
+    // Subtle giant background Swiss drafting ring behind 3D movement
+    ctx.save();
+    ctx.strokeStyle = 'rgba(160, 168, 176, 0.14)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(CX, CY, 445, 0, Math.PI * 2); ctx.stroke();
+    drawCurvedText(ctx, 'ONE MIND · MANY HANDS · ONE MIND · MANY HANDS · ', CX, CY, 466, -Math.PI / 2 + t * 0.22, {
+      font: fontPx(F_MONO_BOLD, 16), color: 'rgba(30,255,216,0.52)', spacing: 0.1309,
+    });
+    ctx.restore();
+
+    S.render();
+    S.composite();
+
+    // 8-BOT CONSTELLATION RING: 4 primary + 4 spawned sub-Bots orbiting the telemetry ring, beaming pulses into the central caliber!
+    for (let i = 0; i < 8; i++) {
+      const spawnP = easeOutExpo(prog(t, 7.35 + (i >= 4 ? 0.45 : 0) + (i % 4) * 0.08, 7.85 + (i >= 4 ? 0.45 : 0) + (i % 4) * 0.08));
+      if (spawnP <= 0.01) continue;
+      const baseAng = (i / 8) * Math.PI * 2 - Math.PI * 0.75;
+      const aOrb = baseAng + (t - 7.3) * 0.12;
+      const radX = i % 2 === 0 ? 730 : 620;
+      const radY = i % 2 === 0 ? 355 : 320;
+      const bx = CX + Math.cos(aOrb) * radX;
+      const by = CY + Math.sin(aOrb) * radY;
+      const d = botDance(t, a, i);
+      const flip = bx > CX;
+      drawBotSignal(ctx, bx, by, CX, CY, BOTS_8[i].color, (t * 1.6 + i * 0.125) % 1, 0.72 * spawnP);
+      drawBotHead(ctx, bx, by + d.bobY * 0.7, {
+        bot: BOTS_8[i], scale: (i % 2 === 0 ? 0.40 : 0.32) * spawnP, flipX: flip, tilt: d.tilt,
+        expr: d.blinking ? 'blink' : (i === 2 ? 'loupe' : 'focus'),
+        lookX: flip ? -0.7 : 0.7, lookY: by < CY ? 0.35 : -0.35,
+        ledPulse: 0.7 + a.kick * 0.3, alpha: spawnP, tag: BOTS_8[i].id,
+      });
+    }
+    agents = '8-BOT ORBIT';
+    fig = 'FIG. 04E'; caption = 'Eight parallel agents linked by optical light conduits.';
+  } else if (t < 11.70) {
+    // SHOT F: "(Many hands)" — 4 -> 8 OCTET BOT SWARM! 4 Corner Leads + 4 Mid-Flank Twins Grabbing the Spinning 3D Caliber!
+    const lp = prog(t, 10.20, 11.70);
+    if (t < 10.32) flash = (1 - (t - 10.2) / 0.12) * 0.28;
+    explode = 0.62 + a.kick * 0.22; spread = 0.45;
+    poseMovement(mv, { spin: spin * 1.35, explode, beat: g * 2, spread, osc: g * Math.PI * 8, gap: 76 });
+    orbit(camera, new THREE.Vector3(0, 65, 0), 1260 - lp * 120, -0.35 + lp * 0.75, 0.68);
+
+    // Bold top & bottom kinetic Swiss ticker ribbons behind the swarm
+    ctx.save();
+    ctx.fillStyle = 'rgba(30,255,216,0.10)';
+    ctx.fillRect(0, 102, W, 56);
+    ctx.fillRect(0, H - 158, W, 56);
+    ctx.strokeStyle = 'rgba(30,255,216,0.45)'; ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(0, 102.5); ctx.lineTo(W, 102.5); ctx.moveTo(0, 158.5); ctx.lineTo(W, 158.5);
+    ctx.moveTo(0, H - 158.5); ctx.lineTo(W, H - 158.5); ctx.moveTo(0, H - 102.5); ctx.lineTo(W, H - 102.5);
+    ctx.stroke();
+    ctx.font = fontPx(F_DISP_BLACK, 32); ctx.fillStyle = 'rgba(244,246,248,0.88)';
+    const stride = 620;
+    const scroll = ((t - 10.2) * 260) % stride;
+    for (let x = -stride; x < W + stride; x += stride) {
+      ctx.fillText('MANY HANDS  ·  8× OCTET', x + scroll, 141);
+      ctx.fillStyle = '#1EFFD8';
+      ctx.fillText('ONE MIND  ·  MANY HANDS', x - scroll, H - 119);
+      ctx.fillStyle = 'rgba(244,246,248,0.88)';
+    }
+    ctx.restore();
+
+    S.render();
+    S.composite();
+
+    // 8-BOT SWARM: 4 large Corner Leads pop in on Beat 1, then 4 Sub-Bots burst from mid-flanks on Beat 2 — 8 IK arms simultaneously!
+    const dRad = 171 + spread * 150;
+    const swarm = [
+      { i: 0, t0: 10.20, sx: -160,    sy: 60,     x: 220,  y: 310, flip: false, bend: -1, tool: 'claw',     sc: 0.62, ang: AGENT_ANGLES[0] },
+      { i: 1, t0: 10.24, sx: W + 160, sy: 60,     x: 1700, y: 310, flip: true,  bend: 1,  tool: 'tweezers', sc: 0.62, ang: AGENT_ANGLES[1] },
+      { i: 2, t0: 10.28, sx: -160,    sy: H - 60, x: 220,  y: 770, flip: false, bend: 1,  tool: 'laser',    sc: 0.62, ang: AGENT_ANGLES[2] },
+      { i: 3, t0: 10.32, sx: W + 160, sy: H - 60, x: 1700, y: 770, flip: true,  bend: -1, tool: 'wrench',   sc: 0.62, ang: AGENT_ANGLES[3] },
+      // Wave 2 Mitosis (+4 Sub-Bots!)
+      { i: 4, t0: 10.48, sx: 220,     sy: 310,    x: 470,  y: 255, flip: false, bend: -1, tool: 'oiler',    sc: 0.44, ang: AGENT_ANGLES[0] + 0.5 },
+      { i: 5, t0: 10.52, sx: 1700,    sy: 310,    x: 1450, y: 255, flip: true,  bend: 1,  tool: 'claw',     sc: 0.44, ang: AGENT_ANGLES[1] + 0.5 },
+      { i: 6, t0: 10.56, sx: 220,     sy: 770,    x: 470,  y: 825, flip: false, bend: 1,  tool: 'wrench',   sc: 0.44, ang: AGENT_ANGLES[2] + 0.5 },
+      { i: 7, t0: 10.60, sx: 1700,    sy: 770,    x: 1450, y: 825, flip: true,  bend: -1, tool: 'tweezers', sc: 0.44, ang: AGENT_ANGLES[3] + 0.5 },
+    ];
+    swarm.forEach((sw, idx) => {
+      const pop = springIn(prog(t, sw.t0, sw.t0 + 0.36));
+      if (pop <= 0.01) return;
+      const d = botDance(t, a, sw.i);
+      const bx = lerp(sw.sx, sw.x, pop);
+      const by = lerp(sw.sy, sw.y, pop) + d.bobY;
+      const tp = S.toScreen(new THREE.Vector3(Math.cos(sw.ang) * dRad, 60, -Math.sin(sw.ang) * dRad));
+      drawBotSignal(ctx, bx, by, tp.x, tp.y, BOTS_8[sw.i].color, (t * 2.2 + idx * 0.125) % 1, 0.65 * pop);
+      drawBotArm(ctx, bx + (sw.flip ? -54 : 54), by + 44, lerp(bx, tp.x, pop), lerp(by, tp.y, pop), {
+        bot: BOTS_8[sw.i], bend: sw.bend, len1: sw.i < 4 ? 320 : 215, len2: sw.i < 4 ? 305 : 205, tool: sw.tool, alpha: pop,
+      });
+      drawBotHead(ctx, bx, by, {
+        bot: BOTS_8[sw.i], scale: sw.sc, flipX: sw.flip, tilt: d.tilt * 1.4,
+        expr: sw.i === 2 ? 'loupe' : (a.beatHit > 0.45 ? 'happy' : 'focus'),
+        lookX: sw.flip ? -0.72 : 0.72, lookY: by < CY ? 0.35 : -0.35,
+        ledPulse: 0.8 + a.kick * 0.2, alpha: pop, outlineAccent: true,
+        tag: BOTS_8[sw.i].id,
+      });
+    });
+
+    // Crisp center pill badge over upper-center without covering the 3D hub
+    const bw = 420, bh = 58;
+    ctx.fillStyle = 'rgba(9,10,13,0.92)'; ctx.fillRect(CX - bw / 2, 184, bw, bh);
+    ctx.strokeStyle = '#1EFFD8'; ctx.lineWidth = 1.5; ctx.strokeRect(CX - bw / 2, 184, bw, bh);
+    ctx.font = fontPx(F_DISP_BLACK, 38); ctx.fillStyle = '#1EFFD8';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('MANY HANDS', CX, 214);
+    ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    agents = '8× OCTET SWARM';
+  } else {
+    // SHOT G: "Clean line through the glass" — Sapphire Crystal Refraction + OPTIC Bot Riding the Laser Sweep!
+    const k = (t - 11.7) / 2.3;
+    explode = 0.05;
+    glass.visible = true;
+    const gs = easeOutCubic(prog(t, 11.7, 12.25));
+    glass.position.set((1 - gs) * -1200, 148, 0);
+    const lx = lerp(-760, 760, easeInOutCubic(prog(t, 11.95, 13.65)));
+    laser.visible = t > 11.95;
+    laser.position.set(lx, 162, 0);
+    poseMovement(mv, { spin, explode, beat: g * 2, osc: g * Math.PI * 8, gap: 76 });
+    orbit(camera, new THREE.Vector3(0, 50, 60), 1320 - k * 180, -0.22 + k * 0.34, 0.58);
+    S.render();
+    S.composite();
+
+    // Crisp 2D optical laser flare + OPTIC Bot tracking along the sapphire scan line!
+    const sweepPx = 180 + easeInOutCubic(prog(t, 11.95, 13.65)) * 1560;
+    if (t > 11.95 && t < 13.85) {
+      drawQCLaserBeam(ctx, sweepPx, 0.55);
+      const dO = botDance(t, a, 2);
+      drawBotHead(ctx, sweepPx, 205 + dO.bobY * 0.5, {
+        bot: BOTS[2], scale: 0.44, tilt: dO.tilt * 0.6, expr: 'loupe',
+        lookX: 0.15, lookY: 0.85, ledPulse: 0.9, tag: 'OPTIC · λ/4 SCAN',
+      });
+    }
+    drawDimensionCallout(ctx, CX + 130, CY - 95, CX + 370, CY - 235, 'CLEAN LINE THROUGH THE GLASS', 'SAPPHIRE CRYSTAL · λ/4 FLATNESS', {
+      accent: true, progress: smooth(prog(t, 11.95, 12.65)),
+    });
+    if (t > 13.78) flash = prog(t, 13.78, 14.0) * 0.28;
+    fig = 'FIG. 04G'; caption = 'Clean optical refraction through flat sapphire glass.';
+  }
+
+  if (fig) drawMonographCaption(ctx, fig, caption);
+  drawEditorialChrome(ctx, a, { cal: 'CAL. 04', section: 'ONE MIND, MANY HANDS', agents, subAlpha: (t >= 1.48 && t < 1.72) ? 0 : 1 });
+
+  S.post.present(g, { bloom: 0.52, halation: 0.26, threshold: 0.80, ca: 1.3 + a.kick * 1.1, grain: 0.048, vignette: 0.42, zoom, flash });
+}
+
+window.film = {
+  duration: 14.0,
+  ready,
+  frame(t) { draw(t); },
+};
+</script>
+</body>
+</html>
