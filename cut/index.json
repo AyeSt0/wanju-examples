@@ -21,6 +21,30 @@
         { "title": "最终副歌", "from": 68.463, "to": 85.184 },
         { "title": "尾声", "from": 85.184, "to": 90.9 }
       ]
+    },
+    {
+      "name": "cut-bend-the-frame",
+      "owner": "WanJu Cut",
+      "repo": "https://github.com/AyeSt0/wanju-examples",
+      "path": "cut/bend-the-frame",
+      "commit": "1aa910c8707d7985f16e0fb4afb81b4246cff90f",
+      "title": "Bend the Frame",
+      "description": "A 10-scene code-animated music film provided by the project owner, with an editable WanJu Cut project and a separate 1080p preview.",
+      "poster": "look.jpg",
+      "video": "https://github.com/AyeSt0/wanju-examples/releases/download/cut-bend-the-frame-v1/bend-the-frame-1080p.mp4",
+      "duration": 91.381333,
+      "segments": [
+        { "title": "引子", "from": 0, "to": 15.006 },
+        { "title": "第一段主歌", "from": 15.006, "to": 24.381 },
+        { "title": "预副歌", "from": 24.381, "to": 28.131 },
+        { "title": "第一段副歌", "from": 28.131, "to": 43.600 },
+        { "title": "海洋方境", "from": 43.600, "to": 45.650 },
+        { "title": "合成器独奏", "from": 45.650, "to": 50.650 },
+        { "title": "第二段主歌", "from": 50.650, "to": 56.600 },
+        { "title": "间奏拆解", "from": 56.600, "to": 71.200 },
+        { "title": "最终副歌", "from": 71.200, "to": 86.650 },
+        { "title": "尾声", "from": 86.650, "to": 91.381 }
+      ]
     }
   ]
 }
