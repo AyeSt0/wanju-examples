@@ -45,6 +45,28 @@
         { "title": "最终副歌", "from": 71.200, "to": 86.650 },
         { "title": "尾声", "from": 86.650, "to": 91.381 }
       ]
+    },
+    {
+      "name": "cut-one-mind-many-hands",
+      "owner": "WanJu Cut",
+      "repo": "https://github.com/AyeSt0/wanju-examples",
+      "path": "cut/one-mind-many-hands",
+      "commit": "7ba1d54481755a5f1b20e454fd3583abb78b7bb8",
+      "title": "One Mind, Many Hands",
+      "description": "WanJu Bot official brand music film created with WanJu Cut: an 8-scene Three.js and multi-agent horology code-animated project with an independent 1080p preview.",
+      "poster": "look.jpg",
+      "video": "https://github.com/AyeSt0/wanju-examples/releases/download/cut-one-mind-many-hands-v1/one-mind-many-hands-1080p.mp4",
+      "duration": 116.768,
+      "segments": [
+        { "title": "引子", "from": 0, "to": 8 },
+        { "title": "第一段主歌", "from": 8, "to": 24 },
+        { "title": "预副歌", "from": 24, "to": 32 },
+        { "title": "第一段副歌", "from": 32, "to": 46 },
+        { "title": "第二段主歌", "from": 46, "to": 70 },
+        { "title": "间奏协同", "from": 70, "to": 86 },
+        { "title": "最终副歌", "from": 86, "to": 99.5 },
+        { "title": "尾声", "from": 99.5, "to": 116.768 }
+      ]
     }
   ]
 }
