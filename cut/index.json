@@ -67,6 +67,26 @@
         { "title": "最终副歌", "from": 86, "to": 99.5 },
         { "title": "尾声", "from": 99.5, "to": 116.768 }
       ]
+    },
+    {
+      "name": "cut-makes-it-real",
+      "owner": "WanJu Cut",
+      "repo": "https://github.com/AyeSt0/wanju-examples",
+      "path": "cut/makes-it-real",
+      "commit": "87addb91ac2272bbf2f26f4d24d30ab1d614d6f6",
+      "title": "Makes It Real",
+      "description": "用 10 个镜头编排双轨叠化，跟着音乐调整双语字幕和电影画幅，拆解雨夜共舞到片尾落版。",
+      "poster": "look.jpg",
+      "video": "https://github.com/AyeSt0/wanju-examples/releases/download/cut-makes-it-real-v1/makes-it-real-1080p.mp4",
+      "duration": 103.861333,
+      "segments": [
+        { "title": "走廊白模觉醒", "from": 0, "to": 19.7 },
+        { "title": "剪影到暖光", "from": 19.7, "to": 42.75 },
+        { "title": "午夜雨街", "from": 42.75, "to": 58.18 },
+        { "title": "画幅展开", "from": 58.18, "to": 70.48 },
+        { "title": "雨夜共舞", "from": 70.48, "to": 92.32 },
+        { "title": "片尾落版", "from": 92.32, "to": 103.861333 }
+      ]
     }
   ]
 }

@@ -169,22 +169,30 @@ test('font OFL notices, code LICENSE, shader reference, and brand CREDITS travel
   assert.ok(existsSync(join(root, 'look.jpg')));
 });
 
-test('Gallery index preserves prior entries and validates cut-makes-it-real if published', () => {
+test('Gallery index keeps the other films and exposes the complete six-part Makes It Real project', () => {
   assert.equal(index.examples.filter(({ name }) => name === 'cut-one-prompt').length, 1);
   assert.equal(index.examples.filter(({ name }) => name === 'cut-bend-the-frame').length, 1);
   assert.equal(index.examples.filter(({ name }) => name === 'cut-one-mind-many-hands').length, 1);
-  if (example) {
-    assert.equal(example.owner, 'WanJu Cut');
-    assert.equal(example.title, 'Makes It Real');
-    assert.equal(example.repo, 'https://github.com/AyeSt0/wanju-examples');
-    assert.equal(example.path, 'cut/makes-it-real');
-    assert.match(example.commit, /^[0-9a-f]{40}$/);
-    assert.equal(example.poster, 'look.jpg');
-    assert.ok(existsSync(join(root, example.poster)));
-    close(example.duration, 103.861333, 'Published duration');
-    assert.equal(
-      example.video,
-      'https://github.com/AyeSt0/wanju-examples/releases/download/cut-makes-it-real-v1/makes-it-real-1080p.mp4',
-    );
+  assert.equal(index.examples.filter(({name}) => name === 'cut-makes-it-real').length, 1);
+  assert.equal(example.owner, 'WanJu Cut');
+  assert.equal(example.title, 'Makes It Real');
+  assert.equal(example.repo, 'https://github.com/AyeSt0/wanju-examples');
+  assert.equal(example.path, 'cut/makes-it-real');
+  assert.match(example.commit, /^[0-9a-f]{40}$/);
+  assert.equal(example.poster, 'look.jpg');
+  assert.ok(existsSync(join(root, example.poster)));
+  close(example.duration, 103.861333, 'Published duration');
+  assert.equal(
+    example.video,
+    'https://github.com/AyeSt0/wanju-examples/releases/download/cut-makes-it-real-v1/makes-it-real-1080p.mp4',
+  );
+  assert.equal(example.segments.length, 6);
+  let last = 0;
+  for (const segment of example.segments) {
+    assert.match(segment.title, /[\u3400-\u9fff]/);
+    close(segment.from, last, 'Gap between segments');
+    assert.ok(segment.to > segment.from);
+    last = segment.to;
   }
+  close(last, example.duration, 'Final segment duration');
 });
