@@ -1,0 +1,61 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1920, height=1080">
+<title>WanJu Director — Makes It Real (Official Brand MV · Director's Master Edition)</title>
+<style>
+  body { background: #0A0A0C; }
+  .shot { object-fit: cover; }
+
+  @keyframes openFade {
+    0%   { opacity: 0; }
+    100% { opacity: 1; }
+  }
+  .open-fade {
+    object-fit: cover;
+    animation: openFade 0.60s ease-out both;
+  }
+
+  @keyframes tenderPush {
+    0%   { scale: 1; }
+    100% { scale: 1.07; }
+  }
+  .tender-push {
+    object-fit: cover;
+    animation: tenderPush 3.900s ease-out both;
+  }
+
+  @keyframes outroPush {
+    0%   { scale: 1.0; }
+    100% { scale: 1.045; }
+  }
+  .outro-push {
+    object-fit: cover;
+    animation: outroPush 8.200s ease-in-out both;
+  }
+</style>
+</head>
+<body>
+<section id="overlay-track">
+  <iframe id="director-overlay" src="scenes/director-overlay.html" at="0"></iframe>
+</section>
+<section id="video-upper" muted>
+  <video id="c02-act2-noir-to-flesh" src="assets/clips/c02_act2_noir_to_flesh.mp4#t=0,21.133" at="19.700" speed="1" muted class="shot" style="left: 0px; top: 0px; width: 1920px; height: 1080px" overrides='[{"fade":[0.73,0.78]}]'></video>
+  <video id="c04-act3-street-to-window" src="assets/clips/c04_act3_street_to_window.mp4#t=0,9.600" at="42.750" speed="1" muted class="shot" style="left: 0px; top: 0px; width: 1920px; height: 1080px" overrides='[{"fade":[0.65,0.72]}]'></video>
+  <video id="c06-empty-space" src="assets/clips/c06_empty_space.mp4#t=0,4.133" at="54.750" speed="1" muted class="shot" style="left: 0px; top: 0px; width: 1920px; height: 1080px" overrides='[{"fade":[0.70,0.70]}]'></video>
+  <video id="c08-hands-raindrop" src="assets/clips/c08_hands_raindrop.mp4#t=0,6.800" at="70.480" speed="1" muted class="shot" style="left: 0px; top: 0px; width: 1920px; height: 1080px" overrides='[{"fade":[0.90,0.68]}]'></video>
+  <video id="c10-foreheads-outro" src="assets/clips/c10_foreheads_outro.mp4#t=0,8.200" at="92.320" speed="1" muted class="outro-push" style="left: 0px; top: 0px; width: 1920px; height: 1080px" overrides='[{"fade":[0.65,0]}]'></video>
+</section>
+<section id="video-lower" muted>
+  <video id="c01-act1-clay-to-film" src="assets/clips/c01_act1_clay_to_film.mp4#t=0,20.433" at="0" speed="1" muted class="open-fade" style="left: 0px; top: 0px; width: 1920px; height: 1080px"></video>
+  <video id="c03-warm-doorway" src="assets/clips/c03_warm_doorway.mp4#t=0,3.367" at="40.050" speed="1" muted class="shot" style="left: 0px; top: 0px; width: 1920px; height: 1080px"></video>
+  <video id="c05-find-her-face" src="assets/clips/c05_find_her_face.mp4#t=0,3.867" at="51.600" speed="1" muted class="tender-push" style="left: 0px; top: 0px; width: 1920px; height: 1080px"></video>
+  <video id="c07-bridge-eyes" src="assets/clips/c07_bridge_eyes.mp4#t=0,13.200" at="58.180" speed="1" muted class="shot" style="left: 0px; top: 0px; width: 1920px; height: 1080px"></video>
+  <video id="c09-unbroken-waltz" src="assets/clips/c09_unbroken_waltz.mp4#t=0,16.400" at="76.580" speed="1" muted class="shot" style="left: 0px; top: 0px; width: 1920px; height: 1080px"></video>
+</section>
+<section id="audio-master">
+  <audio id="master-mix" src="assets/Makes It Real.m4a" at="0"></audio>
+</section>
+</body>
+</html>

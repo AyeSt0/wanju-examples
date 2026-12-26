@@ -1,0 +1,357 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8" /></head>
+<body style="margin:0;padding:0;background:#000;overflow:hidden;">
+<canvas id="gl" width="1920" height="1080" style="display:block;width:1920px;height:1080px;"></canvas>
+<script>
+const VS = `#version 300 es
+in vec2 p;
+out vec2 vUv;
+void main() {
+  vUv = p * 0.5 + 0.5;
+  vUv.y = 1.0 - vUv.y;
+  gl_Position = vec4(p, 0.0, 1.0);
+}`;
+
+// Bespoke Scene-Choreographed WebGL2 Shaders (3 distinct geometries, 3 shader families, 3 velocity curves!)
+// uScene == 0 (Act I c01 Hallway):  PLANE-DRIVEN MULTI-SCALE PIXEL CASCADE (Type C refined, fast-out -> slow-settle)
+//            Anchored on Rain-Window plane + Woman's face + Golden Doorway light plane!
+// uScene == 1 (Act II c02 Faces):   DUAL-POINT RADIAL LIQUID COLOR BLEED (Type A, slow-in -> explosive flesh bloom!)
+//            Blooms radially from BOTH visual centers: Her tear-lit eye (0.63,0.44) & His lit cheek (0.37,0.45)!
+// uScene == 2 (Act III c04 Street): GROUND-UPWARD CAPILLARY GROWTH (Type D Hybrid, fast ground surge -> slow window settle!)
+//            Grows UPWARD out of the wet road puddles & asphalt perspective plane along building facades & lamp posts!
+const FS = `#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 fragColor;
+uniform sampler2D uA;
+uniform sampler2D uB;
+uniform float uRawU;  // Linear time [0..1] — each scene applies its own custom director velocity curve!
+uniform float uSeed;
+uniform int uScene;
+
+float hash21(vec2 p) {
+  p = fract(p * vec2(234.34, 435.345));
+  p += dot(p, p + 34.23);
+  return fract(p.x * p.y);
+}
+
+float noise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  float a = hash21(i);
+  float b = hash21(i + vec2(1.0, 0.0));
+  float c = hash21(i + vec2(0.0, 1.0));
+  float d = hash21(i + vec2(1.0, 1.0));
+  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+
+float fbm(vec2 p) {
+  float v = 0.0;
+  float a = 0.5;
+  mat2 rot = mat2(0.8, 0.6, -0.6, 0.8);
+  for (int i = 0; i < 5; i++) {
+    v += a * noise(p);
+    p = rot * p * 2.04 + vec2(13.1, 7.7);
+    a *= 0.5;
+  }
+  return v;
+}
+
+vec2 curl(vec2 p) {
+  float e = 0.015;
+  float n1 = fbm(p + vec2(0.0, e));
+  float n2 = fbm(p - vec2(0.0, e));
+  float n3 = fbm(p + vec2(e, 0.0));
+  float n4 = fbm(p - vec2(e, 0.0));
+  return vec2(n1 - n2, n4 - n3) / (2.0 * e);
+}
+
+float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
+
+vec3 blurSample(sampler2D tex, vec2 uv, float r) {
+  vec2 ar = vec2(r, r * (16.0 / 9.0));
+  vec3 acc = texture(tex, uv).rgb * 2.0;
+  acc += texture(tex, clamp(uv + vec2( ar.x,  0.0),  0.001, 0.999)).rgb;
+  acc += texture(tex, clamp(uv + vec2(-ar.x,  0.0),  0.001, 0.999)).rgb;
+  acc += texture(tex, clamp(uv + vec2( 0.0,   ar.y), 0.001, 0.999)).rgb;
+  acc += texture(tex, clamp(uv + vec2( 0.0,  -ar.y), 0.001, 0.999)).rgb;
+  acc += texture(tex, clamp(uv + vec2( ar.x,  ar.y) * 0.707, 0.001, 0.999)).rgb;
+  acc += texture(tex, clamp(uv + vec2(-ar.x,  ar.y) * 0.707, 0.001, 0.999)).rgb;
+  acc += texture(tex, clamp(uv + vec2( ar.x, -ar.y) * 0.707, 0.001, 0.999)).rgb;
+  acc += texture(tex, clamp(uv + vec2(-ar.x, -ar.y) * 0.707, 0.001, 0.999)).rgb;
+  return acc / 10.0;
+}
+
+void main() {
+  vec2 uv = vUv;
+  vec3 colA = texture(uA, uv).rgb;
+  vec3 colB = texture(uB, uv).rgb;
+
+  if (uRawU <= 0.0005) { fragColor = vec4(colA, 1.0); return; }
+  if (uRawU >= 0.9995) { fragColor = vec4(colB, 1.0); return; }
+
+  float env = smoothstep(0.0, 0.08, uRawU) * (1.0 - smoothstep(0.90, 1.0, uRawU));
+  vec2 res = vec2(1920.0, 1080.0);
+
+  // =========================================================================
+  // SCENE 0: Act I Hallway (Clay -> 35mm) — PLANE-DRIVEN PIXEL CASCADE (Type C)
+  // Visual Centers: Left Rain-Window Plane + Woman's Face & Right Golden Doorway Plane
+  // Velocity Curve: FAST-OUT (ignites window & doorway planes immediately on "Put a little rain outside")
+  //                 -> SLOW-SETTLE (gently resolves clay hallway & man's trench coat into 35mm)
+  // =========================================================================
+  if (uScene == 0) {
+    float prog = 1.0 - pow(1.0 - uRawU, 1.35); // Crisp fast-out ignite on window/doorway -> poetic slow settle across room!
+
+    // Fine cinema render-bucket pixel grids (14px -> 7px -> 3px — architectural, crisp, never blocky!)
+    vec2 gL = floor(uv * (res / 14.0));
+    vec2 gM = floor(uv * (res / 7.0));
+    vec2 gF = floor(uv * (res / 3.0));
+    vec2 uvL = (gL + 0.5) * (14.0 / res);
+    vec2 uvM = (gM + 0.5) * (7.0 / res);
+    vec2 uvF = (gF + 0.5) * (3.0 / res);
+
+    float nL = hash21(gL + 3.1 + uSeed);
+    float nM = hash21(gM + 11.7 + uSeed);
+
+    // Sample real scene warmth & brightness on the medium tile plane
+    vec3 bTile = blurSample(uB, uvM, 0.026);
+    float lumB = luma(bTile);
+    float warmB = clamp((bTile.r - bTile.b * 0.85) * 2.6, 0.0, 1.0);
+
+    // Two tall VERTICAL ARCHITECTURAL PLANES (zero geometric circles!):
+    // Plane 1: Left rain-window glass & woman's lit profile (tall vertical pane along x=0.25)
+    float dWinPlane  = abs(uvM.x - 0.25) * 1.25 + abs(uvM.y - 0.48) * 0.24;
+    // Plane 2: Far hallway window & right golden doorway plane (tall vertical doorway band along x=0.76)
+    float dDoorPlane = abs(uvM.x - 0.76) * 1.35 + abs(uvM.y - 0.52) * 0.28;
+    float planeDist  = min(dWinPlane, dDoorPlane + 0.07);
+    float planeNorm  = clamp(planeDist / 0.56, 0.0, 1.0);
+
+    float org = fbm(uvL * vec2(3.6, 5.2) + vec2(uSeed));
+    float orgFine = fbm(uvM * vec2(9.5, 11.0) + vec2(uSeed * 1.7));
+    // Arrival [0..1]: Vertical rain-window & doorway planes + lit warmth break out organically into pixel render-buckets!
+    float arrival = clamp(planeNorm * 0.54 - warmB * 0.20 - lumB * 0.16 + org * 0.34 + orgFine * 0.12 + nL * 0.10 + nM * 0.06, 0.0, 1.0);
+    float p = mix(-0.08, 1.14, prog);
+    float dist = p - arrival;
+
+    vec3 outCol;
+    if (dist < -0.025) {
+      outCol = colA;
+    } else if (dist < 0.048) {
+      // Stage 1: Crisp 8px real-color cinema render tiles with delicate optical RGB micro-shift
+      vec3 cM;
+      cM.r = texture(uB, clamp(uvM + vec2(0.0028, 0.0) * env, 0.001, 0.999)).r;
+      cM.g = texture(uB, uvM).g;
+      cM.b = texture(uB, clamp(uvM - vec2(0.0028, 0.0) * env, 0.001, 0.999)).b;
+      float gl = luma(cM);
+      cM = mix(vec3(gl), cM, 1.42);
+      // Organic checkerboard resolve (some tiles stay clay a moment longer for living texture!)
+      float pick = smoothstep(-0.025, 0.048, dist + (nM - 0.5) * 0.06);
+      outCol = mix(colA, cM, pick);
+    } else if (dist < 0.125) {
+      // Stage 2: Fine 3px pixels melting into full silky 35mm film
+      vec3 cF;
+      cF.r = texture(uB, clamp(uvF + vec2(0.0015, 0.0) * env, 0.001, 0.999)).r;
+      cF.g = texture(uB, uvF).g;
+      cF.b = texture(uB, clamp(uvF - vec2(0.0015, 0.0) * env, 0.001, 0.999)).b;
+      float gl = luma(cF);
+      cF = mix(vec3(gl), cF, 1.22);
+      outCol = mix(cF, colB, smoothstep(0.048, 0.125, dist));
+    } else {
+      outCol = colB;
+    }
+    fragColor = vec4(clamp(outCol, 0.0, 1.0), 1.0);
+    return;
+  }
+
+  // =========================================================================
+  // SCENE 1: Act II Faces (B&W Noir -> Living Amber Flesh) — DUAL-POINT LIQUID BLOOM (Type A)
+  // Visual Centers: Point 1 = Her tear-lit eye/cheek (0.63, 0.43), Point 2 = His lit cheek/beard (0.36, 0.45)
+  // Velocity Curve: SLOW-IN (first warm drop pools gently in her eye) -> FAST FLESH BLOOM on "feel like flesh"!
+  // =========================================================================
+  if (uScene == 1) {
+    // Slow brooding start -> accelerating living warmth surge!
+    float prog = pow(uRawU, 1.48);
+
+    vec3 bCohesive = blurSample(uB, uv, 0.022) * 0.55 + blurSample(uB, uv, 0.060) * 0.45;
+    float warmB = clamp((bCohesive.r - bCohesive.b * 0.85) * 2.8, 0.0, 1.0);
+    float lumB  = luma(bCohesive);
+
+    // Aspect-corrected radial distances from the TWO human focal points!
+    vec2 pHer = (uv - vec2(0.63, 0.43)) * vec2(1.78, 1.0);
+    vec2 pHim = (uv - vec2(0.36, 0.46)) * vec2(1.78, 1.0);
+    float dHer = length(pHer);
+    // His face ignites a heartbeat (~0.10) AFTER her eye so the warmth visually passes from her gaze to him!
+    float dHim = length(pHim) + 0.10;
+    float dMin = min(dHer, dHim);
+    vec2 radialDir = (dHer < dHim) ? normalize(pHer + vec2(1e-4)) : normalize(pHim + vec2(1e-4));
+
+    vec2 cFlow = curl(uv * vec2(4.2, 2.6) + vec2(prog * 1.15 + uSeed, -prog * 0.70));
+    float org = fbm(uv * vec2(5.2, 3.2) + cFlow * 0.18 + vec2(uSeed * 2.1));
+
+    // Radial point-ripple modulated by real facial skin warmth & curl ink capillaries
+    float arrival = clamp(dMin * 0.68 - warmB * 0.24 - lumB * 0.12 + org * 0.24, 0.0, 1.0);
+    float p = mix(-0.16, 1.18, prog);
+    float edgeDist = p - arrival;
+    float mask = smoothstep(-0.095, 0.095, edgeDist);
+    float frontier = exp(-pow(edgeDist / 0.065, 2.0)) * env;
+
+    // Outward radial liquid advection + ultra-delicate natural warm optical dispersion
+    vec2 adv = (cFlow * 0.55 + radialDir * 0.45) * 0.013 * frontier;
+    vec2 dispR = adv * 1.35 + radialDir * 0.0036 * frontier;
+    vec2 dispG = adv * 1.00;
+    vec2 dispB = adv * 0.65 - radialDir * 0.0036 * frontier;
+
+    vec3 bleedB = vec3(
+      texture(uB, clamp(uv + dispR, 0.001, 0.999)).r,
+      texture(uB, clamp(uv + dispG, 0.001, 0.999)).g,
+      texture(uB, clamp(uv + dispB, 0.001, 0.999)).b
+    );
+    vec3 bleedA = texture(uA, clamp(uv - adv * 0.45, 0.001, 0.999)).rgb;
+
+    float grayB = luma(bleedB);
+    vec3 richB = mix(vec3(grayB), bleedB, 1.0 + 0.65 * frontier);
+    vec3 outCol = mix(bleedA, richB, mask);
+    outCol += (richB - vec3(grayB)) * 0.26 * frontier;
+    fragColor = vec4(clamp(outCol, 0.0, 1.0), 1.0);
+    return;
+  }
+
+  // =========================================================================
+  // SCENE 2: Act III Midnight Street (3D Clay -> Wet Rain) — GROUND-UPWARD GROWTH (Type D Hybrid)
+  // Visual Flow: Grows UPWARD OUT OF THE GROUND (wet asphalt puddles & road centerline)
+  //              climbing vertical building walls, trees & lamp posts with rising rain-silk pixel threads,
+  //              settling tenderly on the glowing upper-right apartment window!
+  // Velocity Curve: FAST GROUND SURGE -> GRACEFUL SLOW SETTLE UP THE FACADE!
+  // =========================================================================
+  float prog = 1.0 - pow(1.0 - uRawU, 2.05); // Surges out of the ground fast -> glides softly up buildings!
+
+  vec3 bCohesive = blurSample(uB, uv, 0.018) * 0.50 + blurSample(uB, uv, 0.052) * 0.50;
+  float warmB = clamp((bCohesive.r - bCohesive.b * 0.85) * 2.6, 0.0, 1.0);
+  float lumB  = luma(bCohesive);
+
+  // Curved perspective ground horizon: road bottom (y=1) & wet center-left puddle ignite FIRST,
+  // then rise smoothly UPWARD along the vertical walls & trees (1 - uv.y), with a gentle perspective bow!
+  float groundClimb = (1.0 - uv.y) * 0.72 + pow(uv.x - 0.38, 2.0) * 0.24;
+  // Real glowing window & streetlights also act as subtle secondary warmth seeds catching slightly ahead as the wave climbs!
+  float lightAssist = smoothstep(0.06, 0.62, warmB * 0.68 + lumB * 0.42) * 0.26;
+
+  vec2 cFlow = curl(uv * vec2(3.8, 2.4) + vec2(uSeed, -prog * 0.95));
+  float org = fbm(uv * vec2(4.8, 3.0) + cFlow * 0.14 + vec2(uSeed * 2.3));
+
+  // Fine vertical column phase so the rising ground edge sprouts upward like capillary silk shoots!
+  float colId = floor(uv.x * 760.0);
+  float colRand = hash21(vec2(colId, 41.2 + uSeed));
+  float colCluster = hash21(vec2(floor(colId * 0.18), 91.7 + uSeed));
+  float verticalSprout = (colRand * 0.055 + colCluster * 0.055);
+
+  float arrival = clamp(groundClimb - lightAssist + org * 0.18 + verticalSprout, 0.0, 1.0);
+  float p = mix(-0.16, 1.22, prog);
+  float dist = p - arrival;
+
+  float mask = smoothstep(-0.045, 0.045, dist);
+  float edgeBand = exp(-pow((dist - 0.025) / 0.072, 2.0)) * env;
+
+  vec3 flowCol = colB;
+  if (edgeBand > 0.008) {
+    // Strictly upward-growing capillary silk threads pulling wet amber road color UP the clay walls!
+    vec2 growDir = normalize(vec2(0.0, 1.0) * 0.86 + cFlow * 0.14); // sample BELOW (uv + growDir) to pull ground colors UP!
+    float shootLen = (0.032 + 0.068 * colRand) * edgeBand;
+    vec3 acc = vec3(0.0);
+    float wSum = 0.0;
+    for (int k = 0; k < 8; k++) {
+      float fk = float(k) / 7.0;
+      vec2 suv = clamp(uv + growDir * (fk * shootLen), 0.001, 0.999);
+      vec3 s;
+      s.r = texture(uB, clamp(suv + vec2(0.0, 0.0038 * edgeBand), 0.001, 0.999)).r;
+      s.g = texture(uB, suv).g;
+      s.b = texture(uB, clamp(suv - vec2(0.0, 0.0038 * edgeBand), 0.001, 0.999)).b;
+      float sl = luma(s);
+      float sat = max(max(s.r, s.g), s.b) - min(min(s.r, s.g), s.b);
+      float w = (0.42 + sl * 1.18 + sat * 2.15) * (1.0 - fk * 0.36);
+      acc += s * w;
+      wSum += w;
+    }
+    vec3 silk = acc / max(wSum, 0.001);
+    vec3 richSilk = mix(vec3(luma(silk)), silk, 1.50);
+
+    // Subtle crisp micro-pixel sparkle strictly inside the rising capillary edge
+    vec2 pUv = (floor(uv * vec2(260.0, 146.0)) + 0.5) / vec2(260.0, 146.0);
+    vec3 pixCol = texture(uB, pUv).rgb;
+    float pTile = hash21(floor(uv * vec2(260.0, 146.0)) + 19.3 + uSeed);
+    float pMix = step(0.86, pTile) * smoothstep(0.35, 0.95, edgeBand) * 0.45;
+    flowCol = mix(colB, mix(richSilk, mix(vec3(luma(pixCol)), pixCol, 1.75), pMix), edgeBand * 0.88);
+  }
+
+  vec3 claySoft = texture(uA, clamp(uv - cFlow * 0.006 * edgeBand, 0.001, 0.999)).rgb;
+  vec3 outCol = mix(claySoft, flowCol, mask);
+  fragColor = vec4(clamp(outCol, 0.0, 1.0), 1.0);
+}`;
+
+const cv = document.getElementById('gl');
+const gl = cv.getContext('webgl2', { preserveDrawingBuffer: true, antialias: false });
+function comp(type, src) {
+  const s = gl.createShader(type);
+  gl.shaderSource(s, src);
+  gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+  return s;
+}
+const pg = gl.createProgram();
+gl.attachShader(pg, comp(gl.VERTEX_SHADER, VS));
+gl.attachShader(pg, comp(gl.FRAGMENT_SHADER, FS));
+gl.linkProgram(pg);
+gl.useProgram(pg);
+
+const buf = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
+const loc = gl.getAttribLocation(pg, 'p');
+gl.enableVertexAttribArray(loc);
+gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+
+const texA = gl.createTexture();
+const texB = gl.createTexture();
+for (const [u, t] of [[0, texA], [1, texB]]) {
+  gl.activeTexture(gl.TEXTURE0 + u);
+  gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+}
+gl.uniform1i(gl.getUniformLocation(pg, 'uA'), 0);
+gl.uniform1i(gl.getUniformLocation(pg, 'uB'), 1);
+
+const uRawULoc  = gl.getUniformLocation(pg, 'uRawU');
+const uSeedLoc  = gl.getUniformLocation(pg, 'uSeed');
+const uSceneLoc = gl.getUniformLocation(pg, 'uScene');
+
+function loadImg(url) {
+  return new Promise((res, rej) => {
+    const img = new Image();
+    img.onload = () => res(img);
+    img.onerror = rej;
+    img.src = url;
+  });
+}
+
+window.drawSceneFrame = async (urlA, urlB, rawU, sceneId, seed) => {
+  const [a, b] = await Promise.all([loadImg(urlA), loadImg(urlB)]);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, texA);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, a);
+  gl.activeTexture(gl.TEXTURE1);
+  gl.bindTexture(gl.TEXTURE_2D, texB);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, b);
+
+  gl.uniform1f(uRawULoc, rawU);
+  gl.uniform1f(uSeedLoc, seed);
+  gl.uniform1i(uSceneLoc, sceneId);
+  gl.viewport(0, 0, 1920, 1080);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+};
+</script>
+</body>
+</html>

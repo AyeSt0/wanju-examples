@@ -1,0 +1,583 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>WanJu Director — Makes It Real (Dynamic Cinema Matte → IMAX Open-Matte, Monitor HUD, Subtitles & Endcard)</title>
+<style>
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 1920px;
+    height: 1080px;
+    overflow: hidden;
+    background: transparent;
+  }
+  canvas {
+    display: block;
+    width: 1920px;
+    height: 1080px;
+    background: transparent;
+  }
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<script type="module">
+import { sampleAudio, SONG_DURATION } from '../shared/audio-data.js';
+import { activeSubtitle } from '../shared/subtitles.js';
+
+const W = 1920;
+const H = 1080;
+const CX = W / 2;
+const CY = H / 2;
+
+const AMBER = '#FFB830';
+const AMBER_RGB = '255, 184, 48';
+const WHITE = '#FFFFFF';
+const OBSIDIAN = '#0A0A0C';
+const MATTE_BLACK = '#050507';
+const BAR_MAX = 92; // 2.14:1 Univisium / Villeneuve cinema matte (1920x896 aperture) -> expands to 16:9 IMAX!
+
+// Exact pipeline & editorial timestamps aligned to Makes It Real stems + v9 True-30fps Master Edition
+const T_ACT1_FLOW_START = 8.000;  // Act I: Pure 3D Clay -> Object-Driven Organic Color Diffusion DEAD ON "Put a little rain outside"
+const T_ACT1_FLOW_END   = 11.400;
+const T_CHORUS1_NOIR    = 19.700; // Act II: Pure High-Contrast Silver-Halide B&W Noir Silhouette (ZERO clay!)
+const T_FLESH_START     = 28.570; // "Make a shadow feel like flesh" (B&W Noir -> Liquid Amber Flesh Color Bleed)
+const T_FLESH_END       = 31.970;
+const T_VERSE2_START    = 42.850; // Act III: 3D Clay Midnight Street + Real Amber Wireframe
+const T_WORLD_START     = 45.850; // "Light a room with a midnight wish" (Object-Driven Puddle/Window/Lamp Diffusion)
+const T_WORLD_END       = 48.350;
+const T_VERSE2_END     = 58.200;
+const T_BRIDGE_WORDS   = 58.480; // "No words."
+const T_BRIDGE_LOOK    = 61.950; // "Just a look."
+const T_MATTE_OPEN     = 62.600; // Cinema matte bars begin IMAX open-matte expansion (92px -> 0px)
+const T_BRIDGE_HOLD    = 63.900; // "Hold it. Hold it."
+const T_UI_ZERO        = 69.500; // 100% zero UI + 100% full-bleed 16:9 IMAX strictly before Final Chorus
+const T_HARD_CUT_BLACK = 100.467; // Exact frame (3014 @ 30fps) right on the crisp "-t!" stop of spoken "Cut."
+const T_ENDCARD_START  = 101.133; // Full 0.667s pure pitch-black silence (vocal tail hits -120 dB) before endcard
+
+const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, u) => a + (b - a) * u;
+const invLerp = (a, b, v) => (b === a ? 0 : clamp((v - a) / (b - a)));
+const smoothstep = (a, b, v) => {
+  const u = invLerp(a, b, v);
+  return u * u * (3 - 2 * u);
+};
+const easeOutCubic = (u) => 1 - Math.pow(1 - clamp(u), 3);
+
+function formatSmpte(t, fps) {
+  const ct = Math.max(0, t);
+  const mins = Math.floor(ct / 60);
+  const secs = Math.floor(ct % 60);
+  const frms = Math.floor((ct - Math.floor(ct)) * fps);
+  const p = (n) => String(n).padStart(2, '0');
+  return `01:00:${p(mins)}:${p(secs)}:${p(frms)}`;
+}
+
+const cv = document.getElementById('cv');
+const dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
+cv.width = Math.round(W * dpr);
+cv.height = Math.round(H * dpr);
+const ctx = cv.getContext('2d');
+ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+ctx.imageSmoothingEnabled = true;
+ctx.imageSmoothingQuality = 'high';
+
+let directorLogo = null;
+let wanjuWordmark = null;
+
+function loadImage(url) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = url;
+  });
+}
+
+async function loadAssets() {
+  const fontDefs = [
+    { family: 'ArchivoLight', url: '../assets/fonts/Archivo-VF.ttf', desc: { weight: '300', stretch: '100%' } },
+    { family: 'ArchivoMed',   url: '../assets/fonts/Archivo-VF.ttf', desc: { weight: '500', stretch: '100%' } },
+    { family: 'ArchivoBold',  url: '../assets/fonts/Archivo-VF.ttf', desc: { weight: '700', stretch: '100%' } },
+    { family: 'ArchivoBlack', url: '../assets/fonts/Archivo-VF.ttf', desc: { weight: '900', stretch: '100%' } },
+    { family: 'IBMPlexMono',  url: '../assets/fonts/IBMPlexMono-Regular.ttf', desc: { weight: '400' } },
+    { family: 'IBMPlexSemi',  url: '../assets/fonts/IBMPlexMono-SemiBold.ttf', desc: { weight: '600' } },
+  ];
+  await Promise.all([
+    ...fontDefs.map(async (d) => {
+      try {
+        const res = await fetch(d.url);
+        const buf = await res.arrayBuffer();
+        const ff = new FontFace(d.family, buf, d.desc);
+        await ff.load();
+        document.fonts.add(ff);
+      } catch (_) {}
+    }),
+    loadImage('../assets/logo/wanju-director-v21-color-on-dark.svg').then((img) => { directorLogo = img; }),
+    loadImage('../assets/logo/wanju-wordmark-dark.svg').then((img) => { wanjuWordmark = img; }),
+  ]);
+  await document.fonts.ready;
+}
+
+const ready = loadAssets();
+
+function drawTrackedText(text, cx, y, tracking, fillStyle, font, shadowAlpha = 0.78) {
+  ctx.save();
+  ctx.font = font;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'alphabetic';
+  const chars = Array.from(text);
+  const widths = chars.map((ch) => ctx.measureText(ch).width);
+  const totalW = widths.reduce((a, b) => a + b, 0) + tracking * Math.max(0, chars.length - 1);
+  let x = cx - totalW / 2;
+
+  if (shadowAlpha > 0) {
+    ctx.shadowColor = `rgba(4, 4, 6, ${shadowAlpha})`;
+    ctx.shadowBlur = 12;
+    ctx.shadowOffsetX = 0;
+    ctx.shadowOffsetY = 2;
+  }
+  ctx.fillStyle = fillStyle;
+  for (let i = 0; i < chars.length; i++) {
+    ctx.fillText(chars[i], x, y);
+    x += widths[i] + tracking;
+  }
+  ctx.restore();
+}
+
+// Dynamic Cinema Matte Height: 92px (2.14:1 cinema frame) -> smoothly opens to 0px (16:9 IMAX) during Bridge!
+function getCinemaBarHeight(t) {
+  if (t >= T_UI_ZERO) return 0;
+  if (t <= T_MATTE_OPEN) return BAR_MAX;
+  const openU = smoothstep(T_MATTE_OPEN, T_UI_ZERO, t);
+  return BAR_MAX * (1 - openU);
+}
+
+function drawDirectorMonitorUI(t, audio, barH) {
+  if (t >= T_UI_ZERO) return; // Strict 100% zero UI + zero bars from 69.50s onward!
+
+  // Draw Dynamic Cinema Matte Top & Bottom Bars FIRST (acting as living architectural theater frame!)
+  if (barH > 0.4) {
+    ctx.save();
+    ctx.fillStyle = MATTE_BLACK;
+    ctx.fillRect(0, 0, W, Math.ceil(barH));
+    ctx.fillRect(0, Math.floor(H - barH), W, Math.ceil(barH) + 1);
+
+    // Whisper-fine warm amber matte edge hairline (fades gracefully as screen opens to IMAX!)
+    const barFrac = clamp(barH / BAR_MAX);
+    const edgeA = 0.24 * barFrac * smoothstep(0.15, 0.85, t);
+    if (edgeA > 0.005) {
+      ctx.strokeStyle = `rgba(${AMBER_RGB}, ${edgeA.toFixed(3)})`;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(0, barH + 0.5); ctx.lineTo(W, barH + 0.5);
+      ctx.moveTo(0, H - barH - 0.5); ctx.lineTo(W, H - barH - 0.5);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  const introIn = smoothstep(0.25, 1.10, t);
+  // Verse 2 gradually lowers overall UI opacity from 100% -> 60%
+  const baseLevel = t < T_VERSE2_START
+    ? 1.0
+    : lerp(1.0, 0.60, smoothstep(T_VERSE2_START, T_VERSE2_END, t));
+
+  // Bridge 4th-wall staged fade-out from 60% -> 0%
+  const metaFade  = 1 - smoothstep(T_BRIDGE_WORDS, 61.60, t); // "No words." -> text inside bars exits BEFORE bars open!
+  const guideFade = 1 - smoothstep(T_BRIDGE_LOOK,  63.95, t); // "Just a look." -> guides fade
+  const frameFade = 1 - smoothstep(T_BRIDGE_HOLD,  T_UI_ZERO, t); // "Hold it. Hold it." -> corner brackets glide out with bars
+
+  const aMeta  = introIn * baseLevel * metaFade;
+  const aGuide = introIn * baseLevel * guideFade;
+  const aFrame = introIn * baseLevel * frameFade;
+
+  if (aFrame <= 0.002) return;
+
+  // Dynamic Render Pipeline Telemetry (100% synced to clean v5 Object-Driven stages)
+  let sceneCode = 'STAGE 01';
+  let sceneName = '3D CLAY PREVIZ';
+  let subSlate  = 'RAIN WINDOW & HALLWAY · MATTE CLAY · AMBER KEY';
+  let lensRight = '35mm f/1.4';
+  let keyRight  = 'CLAY PREVIZ';
+  let camMotion = 'GLIDE';
+  let fpsVal    = 24;
+  let isTransition = false;
+  let focusNorm = lerp(0.18, 0.48, smoothstep(0, 19.7, t));
+
+  if (t < T_ACT1_FLOW_START) {
+    sceneCode = 'STAGE 01';
+    sceneName = '3D CLAY PREVIZ';
+    subSlate  = 'RAIN WINDOW & HALLWAY · MATTE CLAY · AMBER KEY';
+    keyRight  = 'CLAY PREVIZ';
+  } else if (t < T_ACT1_FLOW_END) {
+    sceneCode = 'STAGE 01 → 02';
+    sceneName = 'PIXEL DECODE RENDER';
+    subSlate  = 'WINDOW & DOORWAY PLANE · CLAY → 35MM FILM';
+    keyRight  = 'RENDER PASS';
+    isTransition = true;
+  } else if (t < T_CHORUS1_NOIR) {
+    sceneCode = 'SCENE 01';
+    sceneName = 'RAIN & SECRET';
+    subSlate  = '35MM FILM · HALLWAY REVEAL · AMBER KEY';
+    keyRight  = 'AMBER KEY';
+  } else if (t < T_FLESH_START) {
+    sceneCode = 'SCENE 02';
+    sceneName = 'SHADOW NOIR';
+    subSlate  = '35MM MONOCHROME · SILHOUETTE & BREATH';
+    keyRight  = 'B&W NOIR';
+    camMotion = 'DOLLY IN';
+    focusNorm = lerp(0.56, 0.36, smoothstep(T_CHORUS1_NOIR, T_FLESH_START, t));
+  } else if (t < T_FLESH_END) {
+    sceneCode = 'SCENE 02';
+    sceneName = 'FLESH COLOR BLEED';
+    subSlate  = 'AMBER KEY 3200K · SHADOW → LIVING FLESH';
+    keyRight  = 'COLOR FLOW';
+    camMotion = 'DOLLY IN';
+    isTransition = true;
+    focusNorm = lerp(0.36, 0.28, smoothstep(T_FLESH_START, T_FLESH_END, t));
+  } else if (t < T_VERSE2_START) {
+    sceneCode = 'SCENE 02';
+    sceneName = 'FLESH & LIGHT';
+    subSlate  = t < 40.05 ? '35MM FILM · INT. SHADOW ROOM · LIVE CINEMA' : '35MM FILM · WARM DOORWAY GLOW';
+    keyRight  = 'AMBER KEY';
+    camMotion = t < 40.05 ? 'DOLLY IN' : 'HOLD';
+    focusNorm = lerp(0.28, 0.22, smoothstep(T_FLESH_END, T_VERSE2_START, t));
+  } else if (t < T_WORLD_START) {
+    sceneCode = 'STAGE 02';
+    sceneName = '3D WORLD PREVIZ';
+    subSlate  = 'CLAY STREET + REAL AMBER WIREFRAME GRID';
+    keyRight  = 'WORLD PREVIZ';
+    camMotion = 'TRACKING';
+    focusNorm = lerp(0.76, 0.62, smoothstep(T_VERSE2_START, T_WORLD_START, t));
+  } else if (t < T_WORLD_END) {
+    sceneCode = 'STAGE 02 → 03';
+    sceneName = 'WORLD GROWTH';
+    subSlate  = 'GROUND-UP RAIN SILK · WET ASPHALT → WINDOW';
+    keyRight  = 'COLOR FLOW';
+    camMotion = 'TRACKING';
+    isTransition = true;
+    focusNorm = lerp(0.62, 0.48, smoothstep(T_WORLD_START, T_WORLD_END, t));
+  } else {
+    sceneCode = 'SCENE 03';
+    sceneName = 'MIDNIGHT STREET';
+    subSlate  = t < 51.5 ? '35MM FILM · MIDNIGHT APARTMENT WINDOW' : (t < 55.0 ? '35MM FILM · SUBJECT CLOSE-UP' : '35MM FILM · NEGATIVE SPACE');
+    keyRight  = 'AMBER KEY';
+    camMotion = t < 51.5 ? 'TILT UP' : 'HOLD';
+    focusNorm = lerp(0.48, 0.30, smoothstep(T_WORLD_END, T_VERSE2_END, t));
+  }
+
+  // 1. Four-Corner #FFB830 Fine-Line Cinema Viewfinder Brackets — dynamically anchored to live aperture!
+  ctx.save();
+  const mx = 56;
+  const my = barH + 22; // Rides smoothly outward as the cinema matte bars open during Bridge!
+  const leg = 30;
+  ctx.globalAlpha = aFrame * 0.88;
+  ctx.strokeStyle = AMBER;
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.moveTo(mx, my + leg); ctx.lineTo(mx, my); ctx.lineTo(mx + leg, my);
+  ctx.moveTo(W - mx - leg, my); ctx.lineTo(W - mx, my); ctx.lineTo(W - mx, my + leg);
+  ctx.moveTo(mx, H - my - leg); ctx.lineTo(mx, H - my); ctx.lineTo(mx + leg, H - my);
+  ctx.moveTo(W - mx - leg, H - my); ctx.lineTo(W - mx, H - my); ctx.lineTo(W - mx, H - my - leg);
+  ctx.stroke();
+
+  // Subtle side midpoint registration ticks
+  const tickFade = 1 - smoothstep(63.90, 66.50, t);
+  ctx.globalAlpha = aFrame * tickFade * 0.28;
+  ctx.strokeStyle = WHITE;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(CX - 9, my); ctx.lineTo(CX + 9, my);
+  ctx.moveTo(CX - 9, H - my); ctx.lineTo(CX + 9, H - my);
+  ctx.moveTo(mx, CY - 9); ctx.lineTo(mx, CY + 9);
+  ctx.moveTo(W - mx, CY - 9); ctx.lineTo(W - mx, CY + 9);
+  ctx.stroke();
+  ctx.restore();
+
+  // 2. Whisper-Subtle Optical Composition Guides inside live aperture (ZERO drifting geometry!)
+  if (aGuide > 0.002) {
+    ctx.save();
+    ctx.globalAlpha = aGuide * 0.20;
+    ctx.strokeStyle = AMBER;
+    ctx.lineWidth = 1;
+    const arm = 8;
+    const apTop = barH;
+    const apH = H - 2 * barH;
+    ctx.beginPath();
+    for (const gx of [W / 3, (W * 2) / 3]) {
+      for (const gy of [apTop + apH / 3, apTop + (apH * 2) / 3]) {
+        ctx.moveTo(gx - arm, gy); ctx.lineTo(gx + arm, gy);
+        ctx.moveTo(gx, gy - arm); ctx.lineTo(gx, gy + arm);
+      }
+    }
+    ctx.stroke();
+
+    // Subtle right-edge dynamic exposure / audio bar
+    const bx = W - mx - 12;
+    const barTop = CY - 66;
+    const nTicks = 13;
+    const lit = Math.round(audio.energy * nTicks);
+    for (let i = 0; i < nTicks; i++) {
+      const ty = barTop + (nTicks - 1 - i) * 10.5;
+      const on = i < lit;
+      ctx.globalAlpha = aGuide * (on ? 0.58 : 0.14);
+      ctx.fillStyle = (i >= nTicks - 3 && on) ? AMBER : WHITE;
+      ctx.fillRect(bx, ty, on ? 7 : 4, 1.5);
+    }
+    ctx.restore();
+  }
+
+  // 3. Telemetry cleanly nested INSIDE the top & bottom obsidian Cinema Matte Bars!
+  if (aMeta > 0.002) {
+    ctx.save();
+    const lx = 58;
+    const rx = W - 58;
+    const topY1 = 41;
+    const topY2 = 62;
+
+    const pulse = isTransition ? 1.0 : (0.55 + 0.45 * Math.sin(t * Math.PI * 2) * (0.6 + audio.energy * 0.4));
+    ctx.globalAlpha = aMeta * pulse;
+    ctx.fillStyle = AMBER;
+    ctx.beginPath();
+    ctx.arc(lx + 6, topY1 - 4.5, 3.6, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.globalAlpha = aMeta * 0.94;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    ctx.font = '600 13.5px "IBMPlexSemi", monospace';
+    ctx.fillStyle = isTransition ? AMBER : WHITE;
+    ctx.fillText(sceneCode, lx + 20, topY1);
+    const wCode = ctx.measureText(sceneCode).width;
+    ctx.fillStyle = AMBER;
+    ctx.fillText(' / ', lx + 20 + wCode, topY1);
+    const wSlash = ctx.measureText(' / ').width;
+    ctx.fillStyle = WHITE;
+    ctx.fillText(sceneName, lx + 20 + wCode + wSlash, topY1);
+
+    ctx.globalAlpha = aMeta * (isTransition ? 0.92 : 0.58);
+    ctx.font = '400 10.5px "IBMPlexMono", monospace';
+    ctx.fillStyle = isTransition ? AMBER : WHITE;
+    ctx.fillText(subSlate, lx + 20, topY2);
+
+    // Top-right 35mm f/1.4 · STAGE + live 12/24fps SMPTE timecode inside top bar
+    ctx.textAlign = 'right';
+    ctx.globalAlpha = aMeta * 0.94;
+    ctx.font = '600 13.5px "IBMPlexSemi", monospace';
+    const wKey = ctx.measureText(keyRight).width;
+    const sep = ' · ';
+    const wSep = ctx.measureText(sep).width;
+    ctx.fillStyle = AMBER;
+    ctx.fillText(keyRight, rx, topY1);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
+    ctx.fillText(sep, rx - wKey, topY1);
+    ctx.fillStyle = WHITE;
+    ctx.fillText(lensRight, rx - wKey - wSep, topY1);
+
+    ctx.globalAlpha = aMeta * 0.56;
+    ctx.font = '400 10.5px "IBMPlexMono", monospace';
+    ctx.fillStyle = WHITE;
+    const fpsStr = fpsVal === 12 ? '12.00 FPS' : '24.00 FPS';
+    ctx.fillText(`${camMotion}  ·  ${fpsStr}  ·  3200K  ·  TC ${formatSmpte(t, fpsVal)}`, rx, topY2);
+
+    // Bottom-left focal distance tape cleanly nested INSIDE bottom matte bar
+    const fx0 = lx, fy = H - 46, fw = 168;
+    ctx.globalAlpha = aMeta * 0.34;
+    ctx.strokeStyle = WHITE;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(fx0, fy); ctx.lineTo(fx0 + fw, fy);
+    for (let i = 0; i <= 8; i++) {
+      const tx = fx0 + (i / 8) * fw;
+      ctx.moveTo(tx, fy); ctx.lineTo(tx, fy - (i % 2 === 0 ? 6 : 3));
+    }
+    ctx.stroke();
+
+    const needleX = fx0 + clamp(focusNorm) * fw;
+    ctx.globalAlpha = aMeta * 0.90;
+    ctx.fillStyle = AMBER;
+    ctx.beginPath();
+    ctx.moveTo(needleX, fy - 8);
+    ctx.lineTo(needleX - 3.5, fy - 14);
+    ctx.lineTo(needleX + 3.5, fy - 14);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.textAlign = 'left';
+    ctx.globalAlpha = aMeta * 0.48;
+    ctx.font = '400 9.5px "IBMPlexMono", monospace';
+    ctx.fillStyle = WHITE;
+    ctx.fillText('1.2m', fx0, fy + 14);
+    ctx.textAlign = 'right';
+    ctx.fillText('∞  FOCUS', fx0 + fw, fy + 14);
+
+    // Bottom-right cinema format / stage monitor tag inside bottom matte bar
+    ctx.textAlign = 'right';
+    ctx.globalAlpha = aMeta * 0.48;
+    ctx.font = '400 10px "IBMPlexMono", monospace';
+    ctx.fillStyle = WHITE;
+    ctx.fillText('WANJU DIRECTOR  //  2.14:1 STAGE MON', rx, H - 42);
+
+    ctx.restore();
+  }
+}
+
+function drawSubtitles(t, isBlackCut, barH) {
+  const sub = activeSubtitle(t);
+  if (!sub || sub.alpha <= 0.005) return;
+
+  const barFrac = clamp(barH / BAR_MAX);
+  ctx.save();
+
+  // Only add bottom dark scrim when matte bars have opened into full-screen 16:9 IMAX!
+  if (!isBlackCut && barFrac < 0.95) {
+    const scrimStrength = (1 - barFrac) * 0.44 * sub.alpha;
+    const scrim = ctx.createLinearGradient(0, H - 150, 0, H);
+    scrim.addColorStop(0, 'rgba(8, 8, 10, 0)');
+    scrim.addColorStop(1, `rgba(8, 8, 10, ${scrimStrength.toFixed(3)})`);
+    ctx.fillStyle = scrim;
+    ctx.fillRect(0, H - 150, W, 150);
+  }
+
+  // Move subtitles cleanly up out of the bottom matte bar right as telemetry exits (58.48s -> 62.20s),
+  // BEFORE the cinema matte bars begin opening at 62.60s so text never collides with the moving bar edge!
+  const subBarWeight = 1 - smoothstep(T_BRIDGE_WORDS, 62.20, t);
+  const enY = lerp(976, 1026, subBarWeight);
+  const zhY = lerp(1014, 1060, subBarWeight);
+  const enSize = lerp(25, 22.5, subBarWeight).toFixed(1);
+  const zhSize = lerp(20.5, 18.5, subBarWeight).toFixed(1);
+  const shadowA = isBlackCut ? 0 : lerp(0.88, 0.20, subBarWeight);
+
+  ctx.globalAlpha = sub.alpha * 0.93;
+  drawTrackedText(
+    sub.en,
+    CX,
+    enY,
+    0.9,
+    'rgba(255, 255, 255, 0.95)',
+    `300 ${enSize}px "ArchivoLight", "Segoe UI Light", sans-serif`,
+    shadowA
+  );
+
+  ctx.globalAlpha = sub.alpha * 0.80;
+  drawTrackedText(
+    sub.zh,
+    CX,
+    zhY,
+    3.5,
+    'rgba(255, 245, 228, 0.90)',
+    `300 ${zhSize}px "Noto Sans SC", "DengXian Light", "Microsoft YaHei Light", sans-serif`,
+    shadowA
+  );
+  ctx.restore();
+}
+
+function drawEndcard(t) {
+  if (t < T_ENDCARD_START) return;
+  const p = easeOutCubic(invLerp(T_ENDCARD_START, T_ENDCARD_START + 0.92, t));
+  if (p <= 0.002) return;
+
+  ctx.save();
+  const glow = ctx.createRadialGradient(CX, CY - 24, 18, CX, CY - 24, 520);
+  glow.addColorStop(0, `rgba(${AMBER_RGB}, ${(0.085 * p).toFixed(3)})`);
+  glow.addColorStop(0.55, `rgba(${AMBER_RGB}, ${(0.02 * p).toFixed(3)})`);
+  glow.addColorStop(1, 'rgba(10, 10, 12, 0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, W, H);
+
+  ctx.globalAlpha = p;
+  const sc = lerp(0.972, 1.0, p);
+  ctx.translate(CX, CY - 18);
+  ctx.scale(sc, sc);
+
+  if (directorLogo) {
+    const lw = 112;
+    const lh = lw * (302 / 367);
+    ctx.drawImage(directorLogo, -lw / 2, -134, lw, lh);
+  }
+
+  ctx.font = '700 68px "ArchivoBold", sans-serif';
+  ctx.textBaseline = 'alphabetic';
+  const w1 = ctx.measureText('WanJu').width;
+  const sp = 20;
+  const w2 = ctx.measureText('Director').width;
+  const totalW = w1 + sp + w2;
+  ctx.textAlign = 'left';
+  ctx.fillStyle = WHITE;
+  ctx.fillText('WanJu', -totalW / 2, 40);
+  ctx.fillStyle = AMBER;
+  ctx.fillText('Director', -totalW / 2 + w1 + sp, 40);
+
+  const ruleW = 148 * p;
+  ctx.strokeStyle = `rgba(${AMBER_RGB}, 0.55)`;
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(-ruleW / 2, 66);
+  ctx.lineTo(ruleW / 2, 66);
+  ctx.stroke();
+
+  ctx.globalAlpha = p * 0.62;
+  drawTrackedText(
+    'MAKES IT REAL',
+    0,
+    100,
+    8.0,
+    'rgba(255, 255, 255, 0.88)',
+    '400 14.5px "IBMPlexMono", monospace',
+    0
+  );
+  ctx.restore();
+
+  if (wanjuWordmark) {
+    ctx.save();
+    ctx.globalAlpha = p * 0.56;
+    const wh = 20;
+    const ww = wh * (1338 / 257);
+    ctx.font = '400 11px "IBMPlexMono", monospace';
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.68)';
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('A FILM BY', CX - 12, H - 56);
+    ctx.drawImage(wanjuWordmark, CX + 4, H - 56 - wh / 2 - 1, ww, wh);
+    ctx.restore();
+  }
+}
+
+function draw(t) {
+  ctx.clearRect(0, 0, W, H);
+  const audio = sampleAudio(t);
+  const isBlackCut = t >= T_HARD_CUT_BLACK;
+
+  if (isBlackCut) {
+    ctx.fillStyle = t < T_ENDCARD_START ? '#000000' : OBSIDIAN;
+    ctx.fillRect(0, 0, W, H);
+    drawEndcard(t);
+    return;
+  }
+
+  // Subtle unified 35mm cinema edge vignette across all live shots
+  const vig = ctx.createRadialGradient(CX, CY, H * 0.36, CX, CY, W * 0.68);
+  vig.addColorStop(0, 'rgba(10, 10, 12, 0)');
+  vig.addColorStop(1, 'rgba(10, 10, 12, 0.26)');
+  ctx.fillStyle = vig;
+  ctx.fillRect(0, 0, W, H);
+
+  const barH = getCinemaBarHeight(t);
+  drawDirectorMonitorUI(t, audio, barH);
+  drawSubtitles(t, false, barH);
+}
+
+window.film = {
+  duration: SONG_DURATION,
+  async frame(t) {
+    await ready;
+    draw(t);
+  },
+};
+
+ready.then(() => draw(0));
+</script>
+</body>
+</html>

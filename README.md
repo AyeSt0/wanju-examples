@@ -11,6 +11,8 @@
 - 入口：[film.html](cut/bend-the-frame/film.html)；来源与许可：[CREDITS.md](cut/bend-the-frame/CREDITS.md)
 - [One Mind, Many Hands](cut/one-mind-many-hands/README.md)：玩剧助理（WanJu Bot）官方品牌曲 MV · 使用玩剧剪辑创作，约 116.768 秒、8 幕 Three.js + 多智能体协作代码动画短片，保留完整可编辑原生工程与独立 1080p 在线成片。
 - 入口：[film.html](cut/one-mind-many-hands/film.html)；来源与许可：[CREDITS.md](cut/one-mind-many-hands/CREDITS.md)
+- [Makes It Real](cut/makes-it-real/README.md)：玩剧导演（WanJu Director）官方品牌曲 MV · 10 个镜头，约 104 秒。拆解双轨叠化、动态画幅和双语字幕，附可编辑工程、WebGL2 转场源码和 1080p 成片。
+- 入口：[film.html](cut/makes-it-real/film.html)；来源与许可：[CREDITS.md](cut/makes-it-real/CREDITS.md)
 
 ## 许可
 
